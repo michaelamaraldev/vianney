@@ -1,0 +1,27 @@
+[project]
+name = "vianney-backend"
+version = "0.1.0"
+description = "Sistema Web de Pedidos de Compra para Estoque - Associacao de Assistencia Social"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.14.0",
+    "fastapi>=0.115.0",
+    "psycopg[binary]>=3.2.0",
+    "pwdlib[argon2]>=0.2.1",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "pyjwt>=2.10.0",
+    "python-multipart>=0.0.18",
+    "sqlalchemy>=2.0.36",
+    "uvicorn[standard]>=0.34.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

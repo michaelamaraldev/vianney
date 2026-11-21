@@ -1,0 +1,24 @@
+services:
+  vianney-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vianney-compras
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-sqlite:////app/data/app.db}
+      - SECRET_KEY=${SECRET_KEY:-troque-esta-chave-em-producao-com-pelo-menos-32-caracteres}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - STORAGE_BACKEND=${STORAGE_BACKEND:-local}
+      - LOCAL_UPLOAD_DIR=/app/data/uploads
+      - SEED_ADMIN_USERNAME=${SEED_ADMIN_USERNAME:-admin}
+      - SEED_ADMIN_PASSWORD=${SEED_ADMIN_PASSWORD:-admin123}
+    volumes:
+      - ./docker-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
