@@ -1,4 +1,15 @@
-import type { Category, SessionInfo } from "../types/api";
+import type {
+  Category,
+  Department,
+  PurchaseRequestCreate,
+  PurchaseRequestDetail,
+  PurchaseRequestListResponse,
+  RequestQuote,
+  RequestScope,
+  RequestStatus,
+  SessionInfo,
+  Urgency,
+} from "../types/api";
 
 export class ApiError extends Error {
   status: number;
@@ -10,6 +21,21 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+export interface ListRequestsParams {
+  scope?: RequestScope;
+  status?: RequestStatus | "";
+  category_id?: number | string | "";
+  department_id?: number | string | "";
+  urgency?: Urgency | "";
+  q?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export function getQuoteFileUrl(requestId: number, quoteId: number): string {
+  return `/api/requests/${requestId}/quotes/${quoteId}/file`;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -40,6 +66,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       const payload = await response.json();
       if (typeof payload?.detail === "string") {
         message = payload.detail;
+      } else if (Array.isArray(payload?.detail) && payload.detail.length > 0) {
+        const firstMsg = payload.detail[0]?.msg;
+        if (typeof firstMsg === "string") {
+          message = firstMsg.replace(/^Value error,\s*/i, "");
+        }
       } else if (payload?.detail && typeof payload.detail === "object") {
         message = payload.detail.message || message;
         code = payload.detail.code;
@@ -81,4 +112,58 @@ export const api = {
     }),
 
   listCategories: () => request<Category[]>("/api/categories"),
+
+  listDepartments: () => request<Department[]>("/api/departments"),
+
+  listRequests: (params: ListRequestsParams = {}) => {
+    const searchParams = new URLSearchParams();
+    if (params.scope) searchParams.set("scope", params.scope);
+    if (params.status) searchParams.set("status", params.status);
+    if (params.category_id !== undefined && params.category_id !== "") {
+      searchParams.set("category_id", String(params.category_id));
+    }
+    if (params.department_id !== undefined && params.department_id !== "") {
+      searchParams.set("department_id", String(params.department_id));
+    }
+    if (params.urgency) searchParams.set("urgency", params.urgency);
+    if (params.q && params.q.trim()) searchParams.set("q", params.q.trim());
+    if (params.page !== undefined) searchParams.set("page", String(params.page));
+    if (params.page_size !== undefined) {
+      searchParams.set("page_size", String(params.page_size));
+    }
+
+    const query = searchParams.toString();
+    return request<PurchaseRequestListResponse>(
+      query ? `/api/requests?${query}` : "/api/requests",
+    );
+  },
+
+  createRequest: (payload: PurchaseRequestCreate) =>
+    request<PurchaseRequestDetail>("/api/requests", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getRequest: (id: number) =>
+    request<PurchaseRequestDetail>(`/api/requests/${id}`),
+
+  uploadRequestQuote: (id: number, formData: FormData) =>
+    request<RequestQuote>(`/api/requests/${id}/quotes`, {
+      method: "POST",
+      body: formData,
+    }),
+
+  confirmReceipt: (id: number, assistedNote?: string) =>
+    request<PurchaseRequestDetail>(`/api/requests/${id}/confirm-receipt`, {
+      method: "POST",
+      body: JSON.stringify(assistedNote ? { assisted_note: assistedNote } : {}),
+    }),
+
+  cancelRequest: (id: number, reason: string) =>
+    request<PurchaseRequestDetail>(`/api/requests/${id}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
+  getQuoteFileUrl,
 };
