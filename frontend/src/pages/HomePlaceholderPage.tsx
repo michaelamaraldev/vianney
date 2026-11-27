@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { CheckCircle2, FolderKanban, PlusCircle } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { api, ApiError } from "../lib/api";
@@ -17,10 +18,10 @@ export function HomePlaceholderPage({
   sectionKey,
 }: SectionPageProps) {
   const { user, settings } = useAuth();
+  const navigate = useNavigate();
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoadingCats, setIsLoadingCats] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showNextSprintNotice, setShowNextSprintNotice] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -58,19 +59,13 @@ export function HomePlaceholderPage({
 
         <Button
           type="button"
-          onClick={() => setShowNextSprintNotice(true)}
+          onClick={() => navigate("/pedidos/novo")}
           className="text-base"
         >
           <PlusCircle className="h-5 w-5" aria-hidden="true" />
           <span>+ Fazer Novo Pedido de Compra</span>
         </Button>
       </div>
-
-      {showNextSprintNotice && (
-        <AlertBox tone="info" title="Estrutura inicial concluída">
-          A autenticação, perfis de acesso e banco de dados já estão funcionando! O formulário completo de abertura e o fluxo de pedidos serão adicionados na próxima etapa.
-        </AlertBox>
-      )}
 
       {error && (
         <AlertBox tone="error" title="Falha ao consultar API">

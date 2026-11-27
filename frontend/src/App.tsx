@@ -4,6 +4,8 @@ import { AppLayout } from "./components/layout/AppLayout";
 import { ForceChangePasswordPage } from "./pages/ForceChangePasswordPage";
 import { HomePlaceholderPage } from "./pages/HomePlaceholderPage";
 import { LoginPage } from "./pages/LoginPage";
+import { MyRequestsPage } from "./pages/MyRequestsPage";
+import { NewRequestPage } from "./pages/NewRequestPage";
 import type { Role } from "./types/api";
 import type { ReactNode } from "react";
 
@@ -53,16 +55,8 @@ function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route
-          path="/meus-pedidos"
-          element={
-            <HomePlaceholderPage
-              sectionKey="mine"
-              title="Meus Pedidos de Compra"
-              subtitle="Acompanhe seus pedidos realizados e confirme o recebimento quando os itens chegarem."
-            />
-          }
-        />
+        <Route path="/meus-pedidos" element={<MyRequestsPage />} />
+        <Route path="/pedidos/novo" element={<NewRequestPage />} />
         <Route
           path="/para-aprovar"
           element={
