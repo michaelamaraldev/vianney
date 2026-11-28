@@ -1,0 +1,69 @@
+from enum import Enum
+
+
+class RoleEnum(str, Enum):
+    SOLICITANTE = "SOLICITANTE"
+    APROVADOR = "APROVADOR"
+    COORDENACAO = "COORDENACAO"
+    FINANCEIRO = "FINANCEIRO"
+    COMPRADOR = "COMPRADOR"
+    ADMIN = "ADMIN"
+
+
+class RequestStatusEnum(str, Enum):
+    AGUARDANDO_APROVACAO = "AGUARDANDO_APROVACAO"
+    AGUARDANDO_FINANCEIRO = "AGUARDANDO_FINANCEIRO"
+    APROVADO = "APROVADO"
+    REJEITADO = "REJEITADO"
+    COMPRADO = "COMPRADO"
+    ENTREGUE_AGUARDANDO_CONFIRMACAO = "ENTREGUE_AGUARDANDO_CONFIRMACAO"
+    CONCLUIDO = "CONCLUIDO"
+    CANCELADO = "CANCELADO"
+
+
+class UrgencyEnum(str, Enum):
+    NORMAL = "NORMAL"
+    URGENTE = "URGENTE"
+
+
+class UnitEnum(str, Enum):
+    UN = "un"
+    PCT = "pct"
+    CX = "cx"
+    KG = "kg"
+    L = "L"
+    RESMA = "resma"
+
+
+class QuoteTypeEnum(str, Enum):
+    ESTIMATIVA_SOLICITANTE = "ESTIMATIVA_SOLICITANTE"
+    COTACAO_COMPRADOR = "COTACAO_COMPRADOR"
+    COMPROVANTE_COMPRA = "COMPROVANTE_COMPRA"
+
+
+class ApprovalDecisionEnum(str, Enum):
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
+class TimelineEventTypeEnum(str, Enum):
+    CREATED = "CREATED"
+    QUOTE_ADDED = "QUOTE_ADDED"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    PURCHASED = "PURCHASED"
+    DELIVERED = "DELIVERED"
+    CONFIRMED = "CONFIRMED"
+    CANCELLED = "CANCELLED"
+
+
+class RequireQuoteModeEnum(str, Enum):
+    NONE = "NONE"
+    VALUE_ONLY = "VALUE_ONLY"
+    VALUE_OR_FILE = "VALUE_OR_FILE"
+    VALUE_AND_FILE = "VALUE_AND_FILE"
+
+
+class ApprovalFlowModeEnum(str, Enum):
+    SINGLE = "SINGLE"
+    TWO_STEP_COORD_FIN = "TWO_STEP_COORD_FIN"
