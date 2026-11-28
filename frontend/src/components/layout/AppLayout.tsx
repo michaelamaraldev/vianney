@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   CheckCircle2,
   ClipboardList,
@@ -10,17 +11,74 @@ import {
   UserCircle2,
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
+import { api } from "../../lib/api";
 import { ROLE_LABELS } from "../../types/api";
 import { Badge, Button } from "../ui/primitives";
 import { cn } from "../../lib/utils";
 
 export function AppLayout() {
   const { user, settings, logout, hasAnyRole } = useAuth();
+  const location = useLocation();
+  const [toApproveCount, setToApproveCount] = useState<number>(0);
+  const [toBuyCount, setToBuyCount] = useState<number>(0);
+
+  const canApprove = Boolean(
+    user && hasAnyRole("APROVADOR", "COORDENACAO", "FINANCEIRO"),
+  );
+  const canBuy = Boolean(user && hasAnyRole("COMPRADOR"));
+
+  useEffect(() => {
+    if (!user || (!canApprove && !canBuy)) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadQueueCounts() {
+      const tasks: Promise<void>[] = [];
+
+      if (canApprove) {
+        tasks.push(
+          api
+            .listRequests({ scope: "to_approve", page: 1, page_size: 1 })
+            .then((resp) => {
+              if (!cancelled) setToApproveCount(resp.total_count);
+            })
+            .catch(() => {
+              // Silencioso para nunca quebrar a navegacao
+            }),
+        );
+      }
+
+      if (canBuy) {
+        tasks.push(
+          api
+            .listRequests({ scope: "to_buy", page: 1, page_size: 1 })
+            .then((resp) => {
+              if (!cancelled) setToBuyCount(resp.total_count);
+            })
+            .catch(() => {
+              // Silencioso para nunca quebrar a navegacao
+            }),
+        );
+      }
+
+      try {
+        await Promise.all(tasks);
+      } catch {
+        // Silencioso
+      }
+    }
+
+    void loadQueueCounts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, canApprove, canBuy, location.pathname]);
 
   if (!user) return null;
 
-  const canApprove = hasAnyRole("APROVADOR", "COORDENACAO", "FINANCEIRO");
-  const canBuy = hasAnyRole("COMPRADOR");
   const canSeeAll = hasAnyRole(
     "APROVADOR",
     "COORDENACAO",
@@ -36,30 +94,35 @@ export function AppLayout() {
       label: "Meus Pedidos",
       icon: ClipboardList,
       visible: true,
+      badgeCount: 0,
     },
     {
       to: "/para-aprovar",
       label: "Para Aprovar",
       icon: CheckCircle2,
       visible: canApprove,
+      badgeCount: toApproveCount,
     },
     {
       to: "/para-comprar",
       label: "Para Comprar",
       icon: ShoppingCart,
       visible: canBuy,
+      badgeCount: toBuyCount,
     },
     {
       to: "/relatorios",
       label: "Todos os Pedidos e Planilha",
       icon: FileSpreadsheet,
       visible: canSeeAll,
+      badgeCount: 0,
     },
     {
       to: "/admin",
       label: "Administração",
       icon: Settings,
       visible: isAdmin,
+      badgeCount: 0,
     },
   ].filter((item) => item.visible);
 
@@ -136,6 +199,15 @@ export function AppLayout() {
                   >
                     <Icon className="h-5 w-5" aria-hidden="true" />
                     <span>{item.label}</span>
+                    {item.badgeCount > 0 && (
+                      <span
+                        title={`${item.badgeCount} pendente(s)`}
+                        aria-label={`${item.badgeCount} pendentes`}
+                        className="inline-flex min-w-6 items-center justify-center rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-bold leading-none text-amber-950"
+                      >
+                        {item.badgeCount}
+                      </span>
+                    )}
                   </NavLink>
                 </li>
               );

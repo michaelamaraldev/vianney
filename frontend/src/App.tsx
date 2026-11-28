@@ -1,6 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { AppLayout } from "./components/layout/AppLayout";
+import { ApprovalQueuePage } from "./pages/ApprovalQueuePage";
+import { BuyerQueuePage } from "./pages/BuyerQueuePage";
 import { ForceChangePasswordPage } from "./pages/ForceChangePasswordPage";
 import { HomePlaceholderPage } from "./pages/HomePlaceholderPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -61,11 +63,7 @@ function AppRoutes() {
           path="/para-aprovar"
           element={
             <RoleGuard roles={["APROVADOR", "COORDENACAO", "FINANCEIRO"]}>
-              <HomePlaceholderPage
-                sectionKey="approve"
-                title="Pedidos Aguardando Aprovação"
-                subtitle="Avalie os pedidos pendentes para aprovar ou rejeitar com justificativa."
-              />
+              <ApprovalQueuePage />
             </RoleGuard>
           }
         />
@@ -73,11 +71,7 @@ function AppRoutes() {
           path="/para-comprar"
           element={
             <RoleGuard roles={["COMPRADOR"]}>
-              <HomePlaceholderPage
-                sectionKey="buy"
-                title="Fila de Compras Aprovadas"
-                subtitle="Realize a compra dos pedidos aprovados e registre a entrega ao solicitante."
-              />
+              <BuyerQueuePage />
             </RoleGuard>
           }
         />

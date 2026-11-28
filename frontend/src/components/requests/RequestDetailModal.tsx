@@ -1,16 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Copy,
   ExternalLink,
   FileText,
   MessageCircle,
   Paperclip,
+  Plus,
+  ShoppingCart,
+  ThumbsDown,
+  ThumbsUp,
+  Truck,
+  Upload,
+  UserCheck,
   X,
   XCircle,
 } from "lucide-react";
+import { useAuth } from "../../contexts/AuthContext";
 import { api, ApiError } from "../../lib/api";
 import {
   buildWhatsAppShareUrl,
@@ -18,19 +27,49 @@ import {
   formatDateTimeBR,
   formatQuantity,
 } from "../../lib/formatters";
+import { compressImageIfNeeded } from "../../lib/imageCompression";
 import {
   QUOTE_TYPE_LABELS,
+  ROLE_LABELS,
   STATUS_LABELS,
   STATUS_TONES,
   type PurchaseRequestDetail,
+  type QuoteType,
+  type Role,
 } from "../../types/api";
-import { AlertBox, Badge, Button, Label, Textarea } from "../ui/primitives";
+import {
+  AlertBox,
+  Badge,
+  Button,
+  Input,
+  Label,
+  Select,
+  Textarea,
+} from "../ui/primitives";
+
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const ACCEPTED_FILE_TYPES = ".pdf,.jpg,.jpeg,.png,.webp";
+
+function parseOptionalBrl(raw: string): number | null | "invalid" {
+  const cleaned = raw.trim().replace(/^R\$\s*/i, "");
+  if (!cleaned) return null;
+  const normalized = cleaned.includes(",")
+    ? cleaned.replace(/\./g, "").replace(",", ".")
+    : cleaned;
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed) || parsed < 0) return "invalid";
+  return Math.round(parsed * 100) / 100;
+}
+
+function getRoleLabel(role: string): string {
+  return ROLE_LABELS[role as Role] ?? role;
+}
 
 interface RequestDetailModalProps {
   requestId: number | null;
   onClose: () => void;
   onUpdated: () => void;
-  onCopyRequest: (request: PurchaseRequestDetail) => void;
+  onCopyRequest?: (request: PurchaseRequestDetail) => void;
 }
 
 export function RequestDetailModal({
@@ -39,16 +78,73 @@ export function RequestDetailModal({
   onUpdated,
   onCopyRequest,
 }: RequestDetailModalProps) {
+  const { user, settings, hasAnyRole } = useAuth();
+
   const [detail, setDetail] = useState<PurchaseRequestDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
+  // Aprovação / Rejeição
+  const [approvalNotes, setApprovalNotes] = useState("");
+  const [isApproving, setIsApproving] = useState(false);
+  const [showRejectForm, setShowRejectForm] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+  const [isRejecting, setIsRejecting] = useState(false);
+
+  // Registrar Compra
+  const [paidTotalInput, setPaidTotalInput] = useState("");
+  const [purchaseSupplier, setPurchaseSupplier] = useState("");
+  const [purchaseNotes, setPurchaseNotes] = useState("");
+  const [purchaseReceiptFile, setPurchaseReceiptFile] = useState<File | null>(null);
+  const [isMarkingPurchased, setIsMarkingPurchased] = useState(false);
+
+  // Registrar Entrega
+  const [deliveryNotes, setDeliveryNotes] = useState("");
+  const [isMarkingDelivered, setIsMarkingDelivered] = useState(false);
+
+  // Confirmação de Recebimento & Baixa Assistida
   const [isConfirmingReceipt, setIsConfirmingReceipt] = useState(false);
+  const [showAssistedForm, setShowAssistedForm] = useState(false);
+  const [assistedNote, setAssistedNote] = useState("");
+  const [isConfirmingAssisted, setIsConfirmingAssisted] = useState(false);
+
+  // Anexar Orçamento / Cotação / Comprovante
+  const [showQuoteForm, setShowQuoteForm] = useState(false);
+  const [quoteType, setQuoteType] = useState<QuoteType>("COTACAO_COMPRADOR");
+  const [quoteAmountInput, setQuoteAmountInput] = useState("");
+  const [quoteSupplier, setQuoteSupplier] = useState("");
+  const [quoteUrl, setQuoteUrl] = useState("");
+  const [quoteNotes, setQuoteNotes] = useState("");
+  const [quoteFile, setQuoteFile] = useState<File | null>(null);
+  const [isUploadingQuote, setIsUploadingQuote] = useState(false);
+
+  // Cancelamento
   const [showCancelForm, setShowCancelForm] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [isCancelling, setIsCancelling] = useState(false);
+
+  const resetActionForms = useCallback(() => {
+    setApprovalNotes("");
+    setShowRejectForm(false);
+    setRejectReason("");
+    setPaidTotalInput("");
+    setPurchaseSupplier("");
+    setPurchaseNotes("");
+    setPurchaseReceiptFile(null);
+    setDeliveryNotes("");
+    setShowAssistedForm(false);
+    setAssistedNote("");
+    setShowQuoteForm(false);
+    setQuoteAmountInput("");
+    setQuoteSupplier("");
+    setQuoteUrl("");
+    setQuoteNotes("");
+    setQuoteFile(null);
+    setShowCancelForm(false);
+    setCancelReason("");
+  }, []);
 
   const loadDetail = useCallback(async (id: number) => {
     setIsLoading(true);
@@ -57,6 +153,7 @@ export function RequestDetailModal({
     try {
       const data = await api.getRequest(id);
       setDetail(data);
+      setPurchaseSupplier(data.supplier_name ?? "");
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -74,12 +171,13 @@ export function RequestDetailModal({
       setError(null);
       setActionError(null);
       setActionSuccess(null);
-      setShowCancelForm(false);
-      setCancelReason("");
+      resetActionForms();
       return;
     }
+    setActionSuccess(null);
+    resetActionForms();
     void loadDetail(requestId);
-  }, [requestId, loadDetail]);
+  }, [requestId, loadDetail, resetActionForms]);
 
   useEffect(() => {
     if (requestId === null) return;
@@ -94,11 +192,254 @@ export function RequestDetailModal({
 
   if (requestId === null) return null;
 
-  const canConfirmReceipt =
-    detail?.status === "COMPRADO" ||
-    detail?.status === "ENTREGUE_AGUARDANDO_CONFIRMACAO";
+  const isRequester = Boolean(user && detail && user.id === detail.requester.id);
 
-  const canCancel = detail?.status === "AGUARDANDO_APROVACAO";
+  const canApproveOrReject = Boolean(
+    detail &&
+      ((detail.status === "AGUARDANDO_APROVACAO" &&
+        hasAnyRole("APROVADOR", "COORDENACAO")) ||
+        (detail.status === "AGUARDANDO_FINANCEIRO" && hasAnyRole("FINANCEIRO"))),
+  );
+
+  const canMarkPurchased = Boolean(
+    detail && detail.status === "APROVADO" && hasAnyRole("COMPRADOR"),
+  );
+
+  const canMarkDelivered = Boolean(
+    detail && detail.status === "COMPRADO" && hasAnyRole("COMPRADOR"),
+  );
+
+  const isReceiptConfirmableStatus = Boolean(
+    detail &&
+      (detail.status === "COMPRADO" ||
+        detail.status === "ENTREGUE_AGUARDANDO_CONFIRMACAO"),
+  );
+
+  const canConfirmOwnReceipt = isReceiptConfirmableStatus && isRequester;
+  const canConfirmAssistedReceipt =
+    isReceiptConfirmableStatus && !isRequester && hasAnyRole("COMPRADOR", "ADMIN");
+
+  const isTerminalStatus = Boolean(
+    detail && (detail.status === "REJEITADO" || detail.status === "CANCELADO"),
+  );
+
+  const canAddQuote = Boolean(
+    detail &&
+      !isTerminalStatus &&
+      (hasAnyRole("COMPRADOR", "APROVADOR", "ADMIN") ||
+        (isRequester &&
+          (detail.status === "AGUARDANDO_APROVACAO" ||
+            detail.status === "AGUARDANDO_FINANCEIRO"))),
+  );
+
+  const canCancel = Boolean(
+    detail &&
+      ((isRequester && detail.status === "AGUARDANDO_APROVACAO") ||
+        (hasAnyRole(
+          "APROVADOR",
+          "COORDENACAO",
+          "FINANCEIRO",
+          "COMPRADOR",
+          "ADMIN",
+        ) &&
+          (detail.status === "AGUARDANDO_APROVACAO" ||
+            detail.status === "AGUARDANDO_FINANCEIRO" ||
+            detail.status === "APROVADO"))),
+  );
+
+  const isTwoStepFlow = settings?.approval_flow_mode === "TWO_STEP_COORD_FIN";
+
+  const hasOperationalMetadata = Boolean(
+    detail &&
+      (detail.purchased_at ||
+        detail.purchased_by ||
+        detail.delivered_at ||
+        detail.received_confirmed_at ||
+        detail.received_confirmed_by),
+  );
+
+  function handleSelectPurchaseFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null;
+    setActionError(null);
+    if (file && file.size > MAX_UPLOAD_BYTES) {
+      setActionError("O arquivo selecionado ultrapassa o limite de 5 MB.");
+      event.target.value = "";
+      setPurchaseReceiptFile(null);
+      return;
+    }
+    setPurchaseReceiptFile(file);
+  }
+
+  function handleSelectQuoteFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null;
+    setActionError(null);
+    if (file && file.size > MAX_UPLOAD_BYTES) {
+      setActionError("O arquivo selecionado ultrapassa o limite de 5 MB.");
+      event.target.value = "";
+      setQuoteFile(null);
+      return;
+    }
+    setQuoteFile(file);
+  }
+
+  async function handleApprove() {
+    if (!detail || isApproving) return;
+    setIsApproving(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const updated = await api.approveRequest(
+        detail.id,
+        approvalNotes.trim() || undefined,
+      );
+      setDetail(updated);
+      setApprovalNotes("");
+      setShowRejectForm(false);
+      setRejectReason("");
+      setActionSuccess(
+        updated.status === "AGUARDANDO_FINANCEIRO"
+          ? "1ª etapa aprovada! Pedido encaminhado para aprovação do Financeiro."
+          : "Pedido aprovado com sucesso! Liberado para compras.",
+      );
+      onUpdated();
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível aprovar o pedido.",
+      );
+    } finally {
+      setIsApproving(false);
+    }
+  }
+
+  async function handleReject() {
+    if (!detail || isRejecting) return;
+    const trimmed = rejectReason.trim();
+    if (trimmed.length < 3) {
+      setActionError("Informe o motivo da rejeição com pelo menos 3 caracteres.");
+      return;
+    }
+    setIsRejecting(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const updated = await api.rejectRequest(detail.id, trimmed);
+      setDetail(updated);
+      setShowRejectForm(false);
+      setRejectReason("");
+      setActionSuccess("Pedido rejeitado e registrado no histórico.");
+      onUpdated();
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível rejeitar o pedido.",
+      );
+    } finally {
+      setIsRejecting(false);
+    }
+  }
+
+  async function handleMarkPurchased() {
+    if (!detail || isMarkingPurchased) return;
+    const parsedPaid = parseOptionalBrl(paidTotalInput);
+    if (parsedPaid === "invalid") {
+      setActionError("Informe um valor final pago válido (ex.: 149,90).");
+      return;
+    }
+
+    setIsMarkingPurchased(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const updated = await api.markPurchased(detail.id, {
+        paid_total_brl: parsedPaid,
+        supplier_name: purchaseSupplier.trim() || null,
+        notes: purchaseNotes.trim() || null,
+      });
+
+      let finalDetail = updated;
+      let receiptWarning: string | null = null;
+
+      if (purchaseReceiptFile) {
+        try {
+          const compressed = await compressImageIfNeeded(purchaseReceiptFile);
+          const formData = new FormData();
+          formData.append("quote_type", "COMPROVANTE_COMPRA");
+          if (parsedPaid !== null) {
+            formData.append("amount_brl", String(parsedPaid));
+          }
+          if (purchaseSupplier.trim()) {
+            formData.append("supplier_name", purchaseSupplier.trim());
+          }
+          if (purchaseNotes.trim()) {
+            formData.append("notes", purchaseNotes.trim());
+          }
+          formData.append("file", compressed, compressed.name);
+          await api.uploadRequestQuote(detail.id, formData);
+          finalDetail = await api.getRequest(detail.id);
+        } catch (uploadErr) {
+          receiptWarning =
+            uploadErr instanceof ApiError
+              ? uploadErr.message
+              : "A compra foi registrada, mas não foi possível anexar o comprovante agora.";
+        }
+      }
+
+      setDetail(finalDetail);
+      setPaidTotalInput("");
+      setPurchaseNotes("");
+      setPurchaseReceiptFile(null);
+      if (receiptWarning) {
+        setActionError(
+          `Compra registrada, porém houve falha ao enviar o comprovante: ${receiptWarning}`,
+        );
+      } else {
+        setActionSuccess(
+          purchaseReceiptFile
+            ? "Compra registrada e comprovante anexado com sucesso!"
+            : "Compra registrada com sucesso!",
+        );
+      }
+      onUpdated();
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível registrar a compra.",
+      );
+    } finally {
+      setIsMarkingPurchased(false);
+    }
+  }
+
+  async function handleMarkDelivered() {
+    if (!detail || isMarkingDelivered) return;
+    setIsMarkingDelivered(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const updated = await api.markDelivered(
+        detail.id,
+        deliveryNotes.trim() || undefined,
+      );
+      setDetail(updated);
+      setDeliveryNotes("");
+      setActionSuccess(
+        "Entrega registrada! Aguardando confirmação de recebimento do solicitante.",
+      );
+      onUpdated();
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível registrar a entrega.",
+      );
+    } finally {
+      setIsMarkingDelivered(false);
+    }
+  }
 
   async function handleConfirmReceipt() {
     if (!detail || isConfirmingReceipt) return;
@@ -121,11 +462,107 @@ export function RequestDetailModal({
     }
   }
 
+  async function handleConfirmAssistedReceipt() {
+    if (!detail || isConfirmingAssisted) return;
+    const trimmed = assistedNote.trim();
+    if (trimmed.length < 3) {
+      setActionError(
+        "Informe uma justificativa para a baixa assistida (pelo menos 3 caracteres).",
+      );
+      return;
+    }
+
+    setIsConfirmingAssisted(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const updated = await api.confirmReceipt(detail.id, trimmed);
+      setDetail(updated);
+      setShowAssistedForm(false);
+      setAssistedNote("");
+      setActionSuccess(
+        "Baixa assistida registrada com sucesso! Pedido concluído.",
+      );
+      onUpdated();
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível registrar a baixa assistida.",
+      );
+    } finally {
+      setIsConfirmingAssisted(false);
+    }
+  }
+
+  async function handleUploadQuote() {
+    if (!detail || isUploadingQuote) return;
+    const parsedAmount = parseOptionalBrl(quoteAmountInput);
+    if (parsedAmount === "invalid") {
+      setActionError("Informe um valor de orçamento válido (ex.: 85,50).");
+      return;
+    }
+
+    const trimmedUrl = quoteUrl.trim();
+    if (parsedAmount === null && !trimmedUrl && !quoteFile) {
+      setActionError(
+        "Informe ao menos o valor, um link ou um arquivo para anexar o orçamento.",
+      );
+      return;
+    }
+
+    setIsUploadingQuote(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const formData = new FormData();
+      formData.append("quote_type", quoteType);
+      if (parsedAmount !== null) {
+        formData.append("amount_brl", String(parsedAmount));
+      }
+      if (quoteSupplier.trim()) {
+        formData.append("supplier_name", quoteSupplier.trim());
+      }
+      if (trimmedUrl) {
+        formData.append("supplier_url", trimmedUrl);
+      }
+      if (quoteNotes.trim()) {
+        formData.append("notes", quoteNotes.trim());
+      }
+      if (quoteFile) {
+        const compressed = await compressImageIfNeeded(quoteFile);
+        formData.append("file", compressed, compressed.name);
+      }
+
+      await api.uploadRequestQuote(detail.id, formData);
+      const refreshed = await api.getRequest(detail.id);
+      setDetail(refreshed);
+      setShowQuoteForm(false);
+      setQuoteAmountInput("");
+      setQuoteSupplier("");
+      setQuoteUrl("");
+      setQuoteNotes("");
+      setQuoteFile(null);
+      setActionSuccess("Orçamento/anexo adicionado com sucesso!");
+      onUpdated();
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível anexar o orçamento.",
+      );
+    } finally {
+      setIsUploadingQuote(false);
+    }
+  }
+
   async function handleCancelRequest() {
     if (!detail || isCancelling) return;
     const trimmed = cancelReason.trim();
     if (trimmed.length < 3) {
-      setActionError("Informe o motivo do cancelamento (pelo menos 3 caracteres).");
+      setActionError(
+        "Informe o motivo do cancelamento (pelo menos 3 caracteres).",
+      );
       return;
     }
 
@@ -148,6 +585,22 @@ export function RequestDetailModal({
     } finally {
       setIsCancelling(false);
     }
+  }
+
+  function openQuoteForm() {
+    setActionError(null);
+    if (hasAnyRole("COMPRADOR", "APROVADOR", "ADMIN")) {
+      setQuoteType(
+        detail?.status === "COMPRADO" ||
+          detail?.status === "ENTREGUE_AGUARDANDO_CONFIRMACAO" ||
+          detail?.status === "CONCLUIDO"
+          ? "COMPROVANTE_COMPRA"
+          : "COTACAO_COMPRADOR",
+      );
+    } else {
+      setQuoteType("ESTIMATIVA_SOLICITANTE");
+    }
+    setShowQuoteForm(true);
   }
 
   return (
@@ -221,11 +674,263 @@ export function RequestDetailModal({
 
           {detail && !isLoading && (
             <>
-              {/* Bloco de acao rapida: Confirmar recebimento */}
-              {canConfirmReceipt && (
-                <div className="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-5">
+              {/* ACAO DO MOMENTO: Aprovar / Rejeitar */}
+              {canApproveOrReject && (
+                <section className="rounded-xl border-2 border-amber-300 bg-amber-50/80 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-amber-900">
+                        Ação do Momento
+                      </p>
+                      <h3 className="text-lg font-bold text-slate-900">
+                        {detail.status === "AGUARDANDO_FINANCEIRO"
+                          ? "Aprovação Financeira (2ª etapa)"
+                          : isTwoStepFlow
+                            ? "Aprovação da Coordenação (1ª etapa)"
+                            : "Decisão de Aprovação"}
+                      </h3>
+                    </div>
+                    <Badge tone="amber">
+                      {STATUS_LABELS[detail.status]}
+                    </Badge>
+                  </div>
+
+                  {!showRejectForm ? (
+                    <div className="mt-4 space-y-4">
+                      <div>
+                        <Label htmlFor="approval-notes">
+                          Observação da aprovação (opcional)
+                        </Label>
+                        <Textarea
+                          id="approval-notes"
+                          value={approvalNotes}
+                          onChange={(e) => setApprovalNotes(e.target.value)}
+                          placeholder="Ex.: Aprovado conforme orçamento anexo"
+                          rows={2}
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap gap-3">
+                        <Button
+                          type="button"
+                          onClick={() => void handleApprove()}
+                          isLoading={isApproving}
+                          loadingText="Aprovando..."
+                          className="bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-600"
+                        >
+                          <ThumbsUp className="h-5 w-5" aria-hidden="true" />
+                          <span>Aprovar Pedido</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="danger"
+                          onClick={() => {
+                            setShowRejectForm(true);
+                            setActionError(null);
+                          }}
+                          disabled={isApproving}
+                        >
+                          <ThumbsDown className="h-5 w-5" aria-hidden="true" />
+                          <span>Rejeitar Pedido</span>
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-4 space-y-4 rounded-lg border border-red-200 bg-white p-4">
+                      <div>
+                        <Label htmlFor="reject-reason" required>
+                          Motivo da rejeição
+                        </Label>
+                        <Textarea
+                          id="reject-reason"
+                          value={rejectReason}
+                          onChange={(e) => setRejectReason(e.target.value)}
+                          placeholder="Explique de forma clara por que o pedido está sendo rejeitado"
+                          rows={3}
+                        />
+                        <p className="mt-1 text-sm text-slate-600">
+                          Mínimo de 3 caracteres ({rejectReason.trim().length} digitados).
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-3">
+                        <Button
+                          type="button"
+                          variant="danger"
+                          onClick={() => void handleReject()}
+                          isLoading={isRejecting}
+                          loadingText="Rejeitando..."
+                        >
+                          <ThumbsDown className="h-5 w-5" aria-hidden="true" />
+                          <span>Confirmar Rejeição</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            setShowRejectForm(false);
+                            setRejectReason("");
+                            setActionError(null);
+                          }}
+                          disabled={isRejecting}
+                        >
+                          Voltar
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* ACAO DO MOMENTO: Registrar Compra */}
+              {canMarkPurchased && (
+                <section className="rounded-xl border-2 border-teal-300 bg-teal-50/70 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-teal-900">
+                        Ação do Momento
+                      </p>
+                      <h3 className="text-lg font-bold text-slate-900">
+                        Registrar Compra Realizada
+                      </h3>
+                    </div>
+                    <Badge tone="teal">Pronto para compra</Badge>
+                  </div>
+
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="purchase-paid-total">
+                        Valor final pago (R$, opcional)
+                      </Label>
+                      <Input
+                        id="purchase-paid-total"
+                        type="text"
+                        inputMode="decimal"
+                        value={paidTotalInput}
+                        onChange={(e) => setPaidTotalInput(e.target.value)}
+                        placeholder={
+                          detail.estimated_total_brl !== null
+                            ? `Estimado: ${formatCurrencyBRL(detail.estimated_total_brl)}`
+                            : "Ex.: 149,90"
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="purchase-supplier">
+                        Fornecedor / Loja (opcional)
+                      </Label>
+                      <Input
+                        id="purchase-supplier"
+                        type="text"
+                        value={purchaseSupplier}
+                        onChange={(e) => setPurchaseSupplier(e.target.value)}
+                        placeholder="Ex.: Papelaria Central"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="purchase-notes">
+                        Observação da compra (opcional)
+                      </Label>
+                      <Textarea
+                        id="purchase-notes"
+                        value={purchaseNotes}
+                        onChange={(e) => setPurchaseNotes(e.target.value)}
+                        placeholder="Ex.: Previsão de entrega na quinta-feira"
+                        rows={2}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="purchase-receipt-file">
+                        Comprovante / Nota Fiscal (opcional)
+                      </Label>
+                      <input
+                        id="purchase-receipt-file"
+                        type="file"
+                        accept={ACCEPTED_FILE_TYPES}
+                        onChange={handleSelectPurchaseFile}
+                        className="block w-full rounded-lg border-2 border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-teal-700 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white hover:file:bg-teal-800"
+                      />
+                      <p className="mt-1 text-xs text-slate-600">
+                        PDF, JPG, PNG ou WebP até 5 MB. Imagens são otimizadas automaticamente.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4">
+                    <Button
+                      type="button"
+                      onClick={() => void handleMarkPurchased()}
+                      isLoading={isMarkingPurchased}
+                      loadingText="Registrando compra..."
+                    >
+                      <ShoppingCart className="h-5 w-5" aria-hidden="true" />
+                      <span>Marcar como Comprado</span>
+                    </Button>
+                  </div>
+                </section>
+              )}
+
+              {/* ACAO DO MOMENTO: Registrar Entrega */}
+              {canMarkDelivered && (
+                <section className="rounded-xl border-2 border-teal-300 bg-teal-50/70 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-teal-900">
+                        Ação do Momento
+                      </p>
+                      <h3 className="text-lg font-bold text-slate-900">
+                        Registrar Entrega ao Solicitante
+                      </h3>
+                    </div>
+                    <Badge tone="teal">Comprado</Badge>
+                  </div>
+
+                  <div className="mt-4">
+                    <Label htmlFor="delivery-notes">
+                      Observação da entrega (opcional)
+                    </Label>
+                    <Textarea
+                      id="delivery-notes"
+                      value={deliveryNotes}
+                      onChange={(e) => setDeliveryNotes(e.target.value)}
+                      placeholder="Ex.: Entregue na recepção ou direto na sala do setor"
+                      rows={2}
+                    />
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <Button
+                      type="button"
+                      onClick={() => void handleMarkDelivered()}
+                      isLoading={isMarkingDelivered}
+                      loadingText="Registrando entrega..."
+                    >
+                      <Truck className="h-5 w-5" aria-hidden="true" />
+                      <span>Marcar como Entregue ao Solicitante</span>
+                    </Button>
+                    <a
+                      href={buildWhatsAppShareUrl(detail)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border-2 border-emerald-600 bg-white px-4 py-2 text-base font-semibold text-emerald-800 transition-colors hover:bg-emerald-50"
+                    >
+                      <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                      <span>Avisar no WhatsApp</span>
+                    </a>
+                  </div>
+                </section>
+              )}
+
+              {/* ACAO DO MOMENTO: Confirmar recebimento (Solicitante) */}
+              {canConfirmOwnReceipt && (
+                <section className="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-5">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-emerald-900">
+                        Ação do Momento
+                      </p>
                       <p className="text-lg font-bold text-emerald-950">
                         Você já recebeu este produto?
                       </p>
@@ -246,7 +951,89 @@ export function RequestDetailModal({
                       <span>Confirmar que recebi o produto</span>
                     </Button>
                   </div>
-                </div>
+                </section>
+              )}
+
+              {/* ACAO SECUNDARIA: Baixa Assistida (COMPRADOR / ADMIN quando nao eh o solicitante) */}
+              {canConfirmAssistedReceipt && (
+                <section className="rounded-xl border-2 border-slate-300 bg-slate-50 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                        {detail.status === "ENTREGUE_AGUARDANDO_CONFIRMACAO"
+                          ? "Ação do Momento (Opcional)"
+                          : "Ação Secundária"}
+                      </p>
+                      <h3 className="text-base font-bold text-slate-900">
+                        Baixa assistida de recebimento
+                      </h3>
+                      <p className="mt-0.5 text-sm text-slate-700">
+                        Caso <strong>{detail.requester.full_name}</strong> já tenha recebido o
+                        item mas não consiga confirmar no sistema, você pode concluir em nome do
+                        solicitante.
+                      </p>
+                    </div>
+
+                    {!showAssistedForm && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setShowAssistedForm(true);
+                          setActionError(null);
+                        }}
+                      >
+                        <UserCheck className="h-5 w-5" aria-hidden="true" />
+                        <span>Confirmar entrega em nome do solicitante (Baixa assistida)</span>
+                      </Button>
+                    )}
+                  </div>
+
+                  {showAssistedForm && (
+                    <div className="mt-4 space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+                      <div>
+                        <Label htmlFor="assisted-note" required>
+                          Justificativa da baixa assistida
+                        </Label>
+                        <Textarea
+                          id="assisted-note"
+                          value={assistedNote}
+                          onChange={(e) => setAssistedNote(e.target.value)}
+                          placeholder="Ex.: Confirmado pessoalmente com o solicitante em 08/12"
+                          rows={2}
+                        />
+                        <p className="mt-1 text-sm text-slate-600">
+                          Mínimo de 3 caracteres ({assistedNote.trim().length} digitados).
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-3">
+                        <Button
+                          type="button"
+                          onClick={() => void handleConfirmAssistedReceipt()}
+                          isLoading={isConfirmingAssisted}
+                          loadingText="Confirmando baixa..."
+                          className="bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-600"
+                        >
+                          <UserCheck className="h-5 w-5" aria-hidden="true" />
+                          <span>Confirmar baixa assistida</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            setShowAssistedForm(false);
+                            setAssistedNote("");
+                            setActionError(null);
+                          }}
+                          disabled={isConfirmingAssisted}
+                        >
+                          Cancelar
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </section>
               )}
 
               {/* Alerta de motivo de rejeicao ou cancelamento */}
@@ -285,7 +1072,7 @@ export function RequestDetailModal({
 
               {/* Dados principais em 2 colunas no desktop */}
               <div className="grid gap-6 md:grid-cols-2">
-                {/* Coluna esquerda: Dados do item e orcamentos */}
+                {/* Coluna esquerda: Dados do item, Metadados operacionais e Orcamentos */}
                 <div className="space-y-5">
                   <section className="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
                     <h3 className="mb-3 text-lg font-bold text-slate-900">
@@ -401,20 +1188,195 @@ export function RequestDetailModal({
                         </strong>{" "}
                         em {formatDateTimeBR(detail.created_at)}
                       </div>
+
+                      {hasOperationalMetadata && (
+                        <div className="space-y-1.5 border-t border-slate-200 pt-2.5 text-sm text-slate-700">
+                          {(detail.purchased_by || detail.purchased_at) && (
+                            <p>
+                              <strong className="text-slate-900">Compra:</strong>{" "}
+                              {detail.purchased_by
+                                ? detail.purchased_by.full_name
+                                : "Registrada"}
+                              {detail.purchased_at
+                                ? ` em ${formatDateTimeBR(detail.purchased_at)}`
+                                : ""}
+                            </p>
+                          )}
+                          {detail.delivered_at && (
+                            <p>
+                              <strong className="text-slate-900">Entrega registrada:</strong>{" "}
+                              {formatDateTimeBR(detail.delivered_at)}
+                            </p>
+                          )}
+                          {(detail.received_confirmed_by ||
+                            detail.received_confirmed_at) && (
+                            <p>
+                              <strong className="text-slate-900">
+                                Recebimento confirmado:
+                              </strong>{" "}
+                              {detail.received_confirmed_by
+                                ? detail.received_confirmed_by.full_name
+                                : "Confirmado"}
+                              {detail.received_confirmed_at
+                                ? ` em ${formatDateTimeBR(detail.received_confirmed_at)}`
+                                : ""}
+                              {detail.received_confirmed_by &&
+                                detail.received_confirmed_by.id !==
+                                  detail.requester.id && (
+                                  <span className="ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">
+                                    Baixa assistida
+                                  </span>
+                                )}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </dl>
                   </section>
 
                   {/* Orcamentos e Anexos */}
                   <section className="rounded-xl border border-slate-200 bg-white p-5">
-                    <div className="mb-3 flex items-center gap-2">
-                      <Paperclip
-                        className="h-5 w-5 text-teal-700"
-                        aria-hidden="true"
-                      />
-                      <h3 className="text-lg font-bold text-slate-900">
-                        Orçamentos e Anexos ({detail.quotes.length})
-                      </h3>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Paperclip
+                          className="h-5 w-5 text-teal-700"
+                          aria-hidden="true"
+                        />
+                        <h3 className="text-lg font-bold text-slate-900">
+                          Orçamentos e Anexos ({detail.quotes.length})
+                        </h3>
+                      </div>
+
+                      {canAddQuote && !showQuoteForm && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={openQuoteForm}
+                          className="min-h-10 px-3 py-1.5 text-sm"
+                        >
+                          <Plus className="h-4 w-4" aria-hidden="true" />
+                          <span>Anexar orçamento</span>
+                        </Button>
+                      )}
                     </div>
+
+                    {canAddQuote && showQuoteForm && (
+                      <div className="mb-4 space-y-3 rounded-lg border-2 border-teal-200 bg-teal-50/40 p-4">
+                        <h4 className="text-base font-bold text-slate-900">
+                          Novo Orçamento / Comprovante
+                        </h4>
+
+                        <div>
+                          <Label htmlFor="quote-type">Tipo de anexo</Label>
+                          <Select
+                            id="quote-type"
+                            value={quoteType}
+                            onChange={(e) => setQuoteType(e.target.value as QuoteType)}
+                          >
+                            {hasAnyRole("COMPRADOR", "APROVADOR", "ADMIN") ? (
+                              <>
+                                <option value="COTACAO_COMPRADOR">
+                                  {QUOTE_TYPE_LABELS.COTACAO_COMPRADOR}
+                                </option>
+                                <option value="COMPROVANTE_COMPRA">
+                                  {QUOTE_TYPE_LABELS.COMPROVANTE_COMPRA}
+                                </option>
+                                <option value="ESTIMATIVA_SOLICITANTE">
+                                  {QUOTE_TYPE_LABELS.ESTIMATIVA_SOLICITANTE}
+                                </option>
+                              </>
+                            ) : (
+                              <option value="ESTIMATIVA_SOLICITANTE">
+                                {QUOTE_TYPE_LABELS.ESTIMATIVA_SOLICITANTE}
+                              </option>
+                            )}
+                          </Select>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <Label htmlFor="quote-amount">Valor (R$, opcional)</Label>
+                            <Input
+                              id="quote-amount"
+                              type="text"
+                              inputMode="decimal"
+                              value={quoteAmountInput}
+                              onChange={(e) => setQuoteAmountInput(e.target.value)}
+                              placeholder="Ex.: 85,50"
+                            />
+                          </div>
+                          <div>
+                            <Label htmlFor="quote-supplier">Fornecedor (opcional)</Label>
+                            <Input
+                              id="quote-supplier"
+                              type="text"
+                              value={quoteSupplier}
+                              onChange={(e) => setQuoteSupplier(e.target.value)}
+                              placeholder="Nome da loja"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <Label htmlFor="quote-url">Link do orçamento (opcional)</Label>
+                          <Input
+                            id="quote-url"
+                            type="url"
+                            value={quoteUrl}
+                            onChange={(e) => setQuoteUrl(e.target.value)}
+                            placeholder="https://..."
+                          />
+                        </div>
+
+                        <div>
+                          <Label htmlFor="quote-file">
+                            Arquivo (PDF ou imagem, até 5 MB)
+                          </Label>
+                          <input
+                            id="quote-file"
+                            type="file"
+                            accept={ACCEPTED_FILE_TYPES}
+                            onChange={handleSelectQuoteFile}
+                            className="block w-full rounded-lg border-2 border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-teal-700 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white hover:file:bg-teal-800"
+                          />
+                        </div>
+
+                        <div>
+                          <Label htmlFor="quote-notes">Observação (opcional)</Label>
+                          <Textarea
+                            id="quote-notes"
+                            value={quoteNotes}
+                            onChange={(e) => setQuoteNotes(e.target.value)}
+                            placeholder="Detalhes adicionais sobre este orçamento ou nota"
+                            rows={2}
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap gap-2.5 pt-1">
+                          <Button
+                            type="button"
+                            onClick={() => void handleUploadQuote()}
+                            isLoading={isUploadingQuote}
+                            loadingText="Enviando..."
+                          >
+                            <Upload className="h-4 w-4" aria-hidden="true" />
+                            <span>Salvar anexo</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              setShowQuoteForm(false);
+                              setQuoteFile(null);
+                              setActionError(null);
+                            }}
+                            disabled={isUploadingQuote}
+                          >
+                            Cancelar
+                          </Button>
+                        </div>
+                      </div>
+                    )}
 
                     {detail.quotes.length === 0 ? (
                       <p className="text-base text-slate-600">
@@ -441,6 +1403,20 @@ export function RequestDetailModal({
                             {quote.supplier_name && (
                               <p className="mt-1 text-sm text-slate-700">
                                 Fornecedor: <strong>{quote.supplier_name}</strong>
+                              </p>
+                            )}
+
+                            {quote.supplier_url && (
+                              <p className="mt-1 text-sm">
+                                <a
+                                  href={quote.supplier_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-semibold text-teal-800 underline hover:text-teal-950"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span className="break-all">Abrir link do orçamento</span>
+                                </a>
                               </p>
                             )}
 
@@ -480,46 +1456,102 @@ export function RequestDetailModal({
                   </section>
                 </div>
 
-                {/* Coluna direita: Linha do tempo */}
-                <section className="rounded-xl border border-slate-200 bg-white p-5">
-                  <div className="mb-4 flex items-center gap-2">
-                    <Clock className="h-5 w-5 text-teal-700" aria-hidden="true" />
-                    <h3 className="text-lg font-bold text-slate-900">
-                      Linha do Tempo do Pedido
-                    </h3>
-                  </div>
+                {/* Coluna direita: Historico de Aprovacoes e Linha do tempo */}
+                <div className="space-y-5">
+                  {detail.approvals.length > 0 && (
+                    <section className="rounded-xl border border-slate-200 bg-white p-5">
+                      <div className="mb-3 flex items-center gap-2">
+                        <ClipboardCheck
+                          className="h-5 w-5 text-teal-700"
+                          aria-hidden="true"
+                        />
+                        <h3 className="text-lg font-bold text-slate-900">
+                          Histórico de Aprovações ({detail.approvals.length})
+                        </h3>
+                      </div>
 
-                  {detail.timeline_events.length === 0 ? (
-                    <p className="text-base text-slate-600">
-                      Ainda não há eventos registrados.
-                    </p>
-                  ) : (
-                    <ol className="relative space-y-4 border-l-2 border-slate-200 pl-5">
-                      {detail.timeline_events.map((ev) => (
-                        <li key={ev.id} className="relative">
-                          <span
-                            className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-white bg-teal-700"
-                            aria-hidden="true"
-                          />
-                          <p className="text-sm font-semibold text-slate-600">
-                            {formatDateTimeBR(ev.created_at)}
-                          </p>
-                          <p className="mt-0.5 text-base font-medium text-slate-900">
-                            {ev.message}
-                          </p>
-                          {ev.actor_user && (
-                            <p className="text-sm text-slate-600">
-                              Por: {ev.actor_user.full_name}
+                      <ul className="space-y-3">
+                        {detail.approvals.map((approval) => (
+                          <li
+                            key={approval.id}
+                            className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-sm font-bold text-slate-900">
+                                {approval.step_order}ª etapa —{" "}
+                                {getRoleLabel(approval.required_role)}
+                              </span>
+                              <Badge
+                                tone={
+                                  approval.decision === "APPROVED" ? "green" : "red"
+                                }
+                              >
+                                {approval.decision === "APPROVED"
+                                  ? "Aprovado"
+                                  : "Rejeitado"}
+                              </Badge>
+                            </div>
+                            <p className="mt-1 text-sm text-slate-700">
+                              Por{" "}
+                              <strong className="text-slate-900">
+                                {approval.decided_by?.full_name ?? "Usuário"}
+                              </strong>{" "}
+                              em {formatDateTimeBR(approval.decided_at)}
                             </p>
-                          )}
-                        </li>
-                      ))}
-                    </ol>
+                            {approval.reason && (
+                              <p className="mt-1.5 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800">
+                                {approval.decision === "REJECTED"
+                                  ? "Motivo: "
+                                  : "Observação: "}
+                                {approval.reason}
+                              </p>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
                   )}
-                </section>
+
+                  <section className="rounded-xl border border-slate-200 bg-white p-5">
+                    <div className="mb-4 flex items-center gap-2">
+                      <Clock className="h-5 w-5 text-teal-700" aria-hidden="true" />
+                      <h3 className="text-lg font-bold text-slate-900">
+                        Linha do Tempo do Pedido
+                      </h3>
+                    </div>
+
+                    {detail.timeline_events.length === 0 ? (
+                      <p className="text-base text-slate-600">
+                        Ainda não há eventos registrados.
+                      </p>
+                    ) : (
+                      <ol className="relative space-y-4 border-l-2 border-slate-200 pl-5">
+                        {detail.timeline_events.map((ev) => (
+                          <li key={ev.id} className="relative">
+                            <span
+                              className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-white bg-teal-700"
+                              aria-hidden="true"
+                            />
+                            <p className="text-sm font-semibold text-slate-600">
+                              {formatDateTimeBR(ev.created_at)}
+                            </p>
+                            <p className="mt-0.5 text-base font-medium text-slate-900">
+                              {ev.message}
+                            </p>
+                            {ev.actor_user && (
+                              <p className="text-sm text-slate-600">
+                                Por: {ev.actor_user.full_name}
+                              </p>
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </section>
+                </div>
               </div>
 
-              {/* Formulario de cancelamento (quando AGUARDANDO_APROVACAO) */}
+              {/* Formulario de cancelamento */}
               {canCancel && showCancelForm && (
                 <div className="rounded-xl border-2 border-red-300 bg-red-50 p-5">
                   <h3 className="text-lg font-bold text-red-950">
@@ -580,14 +1612,16 @@ export function RequestDetailModal({
         {detail && !isLoading && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
             <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onCopyRequest(detail)}
-              >
-                <Copy className="h-5 w-5" aria-hidden="true" />
-                <span>Copiar para novo pedido</span>
-              </Button>
+              {onCopyRequest && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onCopyRequest(detail)}
+                >
+                  <Copy className="h-5 w-5" aria-hidden="true" />
+                  <span>Copiar para novo pedido</span>
+                </Button>
+              )}
 
               <a
                 href={buildWhatsAppShareUrl(detail)}

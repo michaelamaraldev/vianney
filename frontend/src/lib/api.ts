@@ -29,13 +29,52 @@ export interface ListRequestsParams {
   category_id?: number | string | "";
   department_id?: number | string | "";
   urgency?: Urgency | "";
+  date_from?: string;
+  date_to?: string;
   q?: string;
   page?: number;
   page_size?: number;
 }
 
+export interface MarkPurchasedPayload {
+  paid_total_brl?: number | null;
+  supplier_name?: string | null;
+  notes?: string | null;
+}
+
+function buildRequestFilterParams(
+  params: Omit<ListRequestsParams, "page" | "page_size"> = {},
+): URLSearchParams {
+  const searchParams = new URLSearchParams();
+  if (params.scope) searchParams.set("scope", params.scope);
+  if (params.status) searchParams.set("status", params.status);
+  if (params.category_id !== undefined && params.category_id !== "") {
+    searchParams.set("category_id", String(params.category_id));
+  }
+  if (params.department_id !== undefined && params.department_id !== "") {
+    searchParams.set("department_id", String(params.department_id));
+  }
+  if (params.urgency) searchParams.set("urgency", params.urgency);
+  if (params.date_from && params.date_from.trim()) {
+    searchParams.set("date_from", params.date_from.trim());
+  }
+  if (params.date_to && params.date_to.trim()) {
+    searchParams.set("date_to", params.date_to.trim());
+  }
+  if (params.q && params.q.trim()) searchParams.set("q", params.q.trim());
+  return searchParams;
+}
+
 export function getQuoteFileUrl(requestId: number, quoteId: number): string {
   return `/api/requests/${requestId}/quotes/${quoteId}/file`;
+}
+
+export function getExportCsvUrl(
+  params: Omit<ListRequestsParams, "page" | "page_size"> = {},
+): string {
+  const searchParams = buildRequestFilterParams(params);
+  const query = searchParams.toString();
+  return query ? `/api/requests/export.csv?${query}` : "/api/requests/export.csv";
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -116,17 +155,7 @@ export const api = {
   listDepartments: () => request<Department[]>("/api/departments"),
 
   listRequests: (params: ListRequestsParams = {}) => {
-    const searchParams = new URLSearchParams();
-    if (params.scope) searchParams.set("scope", params.scope);
-    if (params.status) searchParams.set("status", params.status);
-    if (params.category_id !== undefined && params.category_id !== "") {
-      searchParams.set("category_id", String(params.category_id));
-    }
-    if (params.department_id !== undefined && params.department_id !== "") {
-      searchParams.set("department_id", String(params.department_id));
-    }
-    if (params.urgency) searchParams.set("urgency", params.urgency);
-    if (params.q && params.q.trim()) searchParams.set("q", params.q.trim());
+    const searchParams = buildRequestFilterParams(params);
     if (params.page !== undefined) searchParams.set("page", String(params.page));
     if (params.page_size !== undefined) {
       searchParams.set("page_size", String(params.page_size));
@@ -153,6 +182,30 @@ export const api = {
       body: formData,
     }),
 
+  approveRequest: (id: number, notes?: string) =>
+    request<PurchaseRequestDetail>(`/api/requests/${id}/approve`, {
+      method: "POST",
+      body: JSON.stringify(notes?.trim() ? { notes: notes.trim() } : {}),
+    }),
+
+  rejectRequest: (id: number, reason: string) =>
+    request<PurchaseRequestDetail>(`/api/requests/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
+  markPurchased: (id: number, payload: MarkPurchasedPayload = {}) =>
+    request<PurchaseRequestDetail>(`/api/requests/${id}/purchase`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  markDelivered: (id: number, notes?: string) =>
+    request<PurchaseRequestDetail>(`/api/requests/${id}/deliver`, {
+      method: "POST",
+      body: JSON.stringify(notes?.trim() ? { notes: notes.trim() } : {}),
+    }),
+
   confirmReceipt: (id: number, assistedNote?: string) =>
     request<PurchaseRequestDetail>(`/api/requests/${id}/confirm-receipt`, {
       method: "POST",
@@ -166,4 +219,6 @@ export const api = {
     }),
 
   getQuoteFileUrl,
+
+  getExportCsvUrl,
 };
