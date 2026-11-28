@@ -1,5 +1,12 @@
-import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import {
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
 import { cn } from "../../lib/utils";
+import type { BadgeTone } from "../../types/api";
 
 type ButtonVariant = "primary" | "secondary" | "outline" | "danger";
 
@@ -59,6 +66,41 @@ export function Input({
   );
 }
 
+export function Select({
+  className,
+  children,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <select
+      className={cn(
+        "min-h-11 w-full rounded-lg border-2 border-slate-300 bg-white px-3.5 py-2 text-base text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </select>
+  );
+}
+
+export function Textarea({
+  className,
+  rows = 3,
+  ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <textarea
+      rows={rows}
+      className={cn(
+        "min-h-11 w-full rounded-lg border-2 border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-500 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export function Label({
   htmlFor,
   required,
@@ -97,8 +139,6 @@ export function Card({
     </div>
   );
 }
-
-type BadgeTone = "neutral" | "teal" | "amber" | "red" | "green";
 
 const BADGE_TONES: Record<BadgeTone, string> = {
   neutral: "bg-slate-100 text-slate-800 border-slate-300",

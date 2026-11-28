@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import auth, catalog, health
+from app.api.routes import auth, catalog, health, requests
 from app.core.config import settings
 
 
@@ -28,6 +28,7 @@ def create_app(static_dir_override: str | None = None) -> FastAPI:
     application.include_router(health.router, prefix="/api")
     application.include_router(auth.router, prefix="/api")
     application.include_router(catalog.router, prefix="/api")
+    application.include_router(requests.router, prefix="/api")
 
     frontend_dist = Path(static_dir_override or settings.STATIC_FRONTEND_DIR)
     index_html = frontend_dist / "index.html"

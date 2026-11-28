@@ -1,9 +1,13 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { AppLayout } from "./components/layout/AppLayout";
+import { ApprovalQueuePage } from "./pages/ApprovalQueuePage";
+import { BuyerQueuePage } from "./pages/BuyerQueuePage";
 import { ForceChangePasswordPage } from "./pages/ForceChangePasswordPage";
 import { HomePlaceholderPage } from "./pages/HomePlaceholderPage";
 import { LoginPage } from "./pages/LoginPage";
+import { MyRequestsPage } from "./pages/MyRequestsPage";
+import { NewRequestPage } from "./pages/NewRequestPage";
 import type { Role } from "./types/api";
 import type { ReactNode } from "react";
 
@@ -53,25 +57,13 @@ function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route
-          path="/meus-pedidos"
-          element={
-            <HomePlaceholderPage
-              sectionKey="mine"
-              title="Meus Pedidos de Compra"
-              subtitle="Acompanhe seus pedidos realizados e confirme o recebimento quando os itens chegarem."
-            />
-          }
-        />
+        <Route path="/meus-pedidos" element={<MyRequestsPage />} />
+        <Route path="/pedidos/novo" element={<NewRequestPage />} />
         <Route
           path="/para-aprovar"
           element={
             <RoleGuard roles={["APROVADOR", "COORDENACAO", "FINANCEIRO"]}>
-              <HomePlaceholderPage
-                sectionKey="approve"
-                title="Pedidos Aguardando Aprovação"
-                subtitle="Avalie os pedidos pendentes para aprovar ou rejeitar com justificativa."
-              />
+              <ApprovalQueuePage />
             </RoleGuard>
           }
         />
@@ -79,11 +71,7 @@ function AppRoutes() {
           path="/para-comprar"
           element={
             <RoleGuard roles={["COMPRADOR"]}>
-              <HomePlaceholderPage
-                sectionKey="buy"
-                title="Fila de Compras Aprovadas"
-                subtitle="Realize a compra dos pedidos aprovados e registre a entrega ao solicitante."
-              />
+              <BuyerQueuePage />
             </RoleGuard>
           }
         />
