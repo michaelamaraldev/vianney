@@ -1,13 +1,14 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { AppLayout } from "./components/layout/AppLayout";
+import { AdminPage } from "./pages/AdminPage";
 import { ApprovalQueuePage } from "./pages/ApprovalQueuePage";
 import { BuyerQueuePage } from "./pages/BuyerQueuePage";
 import { ForceChangePasswordPage } from "./pages/ForceChangePasswordPage";
-import { HomePlaceholderPage } from "./pages/HomePlaceholderPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MyRequestsPage } from "./pages/MyRequestsPage";
 import { NewRequestPage } from "./pages/NewRequestPage";
+import { ReportsPage } from "./pages/ReportsPage";
 import type { Role } from "./types/api";
 import type { ReactNode } from "react";
 
@@ -87,11 +88,7 @@ function AppRoutes() {
                 "ADMIN",
               ]}
             >
-              <HomePlaceholderPage
-                sectionKey="reports"
-                title="Todos os Pedidos e Exportação de Planilha"
-                subtitle="Consulte o histórico completo da associação e baixe relatórios para o Excel."
-              />
+              <ReportsPage />
             </RoleGuard>
           }
         />
@@ -99,11 +96,7 @@ function AppRoutes() {
           path="/admin"
           element={
             <RoleGuard roles={["ADMIN"]}>
-              <HomePlaceholderPage
-                sectionKey="admin"
-                title="Administração do Sistema"
-                subtitle="Gerencie usuários, redefina senhas, edite categorias e ajuste configurações."
-              />
+              <AdminPage />
             </RoleGuard>
           }
         />
