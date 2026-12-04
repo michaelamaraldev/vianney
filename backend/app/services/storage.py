@@ -4,6 +4,7 @@ from typing import Protocol
 import uuid
 
 from fastapi import HTTPException, UploadFile, status
+import httpx
 
 from app.core.config import settings
 
@@ -34,6 +35,7 @@ class StoredFileInfo:
 
 class StorageBackend(Protocol):
     async def save_upload(self, file: UploadFile, subfolder: str = "quotes") -> StoredFileInfo: ...
+    async def read_file(self, storage_key: str) -> bytes: ...
     def resolve_local_path(self, storage_key: str) -> Path: ...
 
 
@@ -103,18 +105,131 @@ class LocalStorageBackend:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Anexo não encontrado.")
         return candidate
 
+    async def read_file(self, storage_key: str) -> bytes:
+        return self.resolve_local_path(storage_key).read_bytes()
+
 
 class SupabaseStorageBackend:
-    """Adaptador preparado para Supabase Storage (1 GB gratuito sem cartão) — Dias 3-4."""
+    """Adaptador para Supabase Storage via REST API autenticada com service_role."""
+
+    def __init__(
+        self,
+        supabase_url: str | None = None,
+        service_role_key: str | None = None,
+        bucket: str | None = None,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        timeout: float = 30.0,
+    ) -> None:
+        self.supabase_url = (
+            supabase_url if supabase_url is not None else settings.SUPABASE_URL
+        ).strip().rstrip("/")
+        self.service_role_key = (
+            service_role_key if service_role_key is not None else settings.SUPABASE_SERVICE_ROLE_KEY
+        ).strip()
+        self.bucket = (
+            bucket if bucket is not None else settings.SUPABASE_STORAGE_BUCKET
+        ).strip().strip("/")
+        self._transport = transport
+        self._timeout = timeout
+
+        missing: list[str] = []
+        if not self.supabase_url:
+            missing.append("SUPABASE_URL")
+        if not self.service_role_key:
+            missing.append("SUPABASE_SERVICE_ROLE_KEY")
+        if not self.bucket:
+            missing.append("SUPABASE_STORAGE_BUCKET")
+        if missing:
+            raise ValueError(
+                "Configuração do Supabase Storage incompleta. Defina: " + ", ".join(missing) + "."
+            )
+
+    def _auth_headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
+        headers = {
+            "Authorization": f"Bearer {self.service_role_key}",
+            "apikey": self.service_role_key,
+        }
+        if extra:
+            headers.update(extra)
+        return headers
+
+    def _client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(timeout=self._timeout, transport=self._transport)
 
     async def save_upload(self, file: UploadFile, subfolder: str = "quotes") -> StoredFileInfo:
-        raise NotImplementedError("SupabaseStorageBackend será conectado no bloco de upload em nuvem.")
+        original_name = Path(file.filename or "anexo").name
+        content = await file.read()
+        ext, mime_type = _validate_file_bytes(original_name, content)
+
+        clean_subfolder = subfolder.strip("/")
+        if clean_subfolder and ".." in Path(clean_subfolder).parts:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Caminho de arquivo inválido.")
+        safe_key = f"{clean_subfolder}/{uuid.uuid4().hex}{ext}" if clean_subfolder else f"{uuid.uuid4().hex}{ext}"
+
+        upload_url = f"{self.supabase_url}/storage/v1/object/{self.bucket}/{safe_key}"
+        headers = self._auth_headers(
+            {
+                "Content-Type": mime_type,
+                "x-upsert": "false",
+            }
+        )
+
+        try:
+            async with self._client() as client:
+                response = await client.post(upload_url, headers=headers, content=content)
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Falha ao enviar anexo para o armazenamento.",
+            ) from exc
+
+        if response.status_code >= 400:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Falha ao enviar anexo para o armazenamento.",
+            )
+
+        return StoredFileInfo(
+            storage_key=safe_key,
+            original_name=original_name,
+            mime_type=mime_type,
+            size_bytes=len(content),
+        )
+
+    async def read_file(self, storage_key: str) -> bytes:
+        normalized_key = storage_key.strip().lstrip("/")
+        if not normalized_key or ".." in Path(normalized_key).parts:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Anexo não encontrado.")
+
+        download_url = f"{self.supabase_url}/storage/v1/object/authenticated/{self.bucket}/{normalized_key}"
+        headers = self._auth_headers()
+
+        try:
+            async with self._client() as client:
+                response = await client.get(download_url, headers=headers)
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Falha ao acessar armazenamento de anexos.",
+            ) from exc
+
+        if response.status_code in (status.HTTP_400_BAD_REQUEST, status.HTTP_404_NOT_FOUND):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Anexo não encontrado.")
+        if response.status_code >= 400:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Falha ao acessar armazenamento de anexos.",
+            )
+
+        return response.content
 
     def resolve_local_path(self, storage_key: str) -> Path:
-        raise NotImplementedError("Arquivos no Supabase utilizam Signed URL.")
+        raise NotImplementedError("Arquivos no Supabase devem ser lidos via read_file().")
 
 
 def get_storage_backend() -> StorageBackend:
-    if settings.STORAGE_BACKEND.lower() == "supabase":
+    settings.validate_storage_config()
+    if settings.STORAGE_BACKEND.strip().lower() == "supabase":
         return SupabaseStorageBackend()
     return LocalStorageBackend(settings.LOCAL_UPLOAD_DIR)
