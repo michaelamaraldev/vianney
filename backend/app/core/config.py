@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_HOURS: int = 12
     COOKIE_NAME: str = "vianney_session"
     COOKIE_SECURE: bool = False
+    ENABLE_API_DOCS: bool = True
+    LOGIN_RATE_LIMIT_MAX_ATTEMPTS: int = 10
+    LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = 60
 
     STORAGE_BACKEND: str = "local"
     LOCAL_UPLOAD_DIR: str = str(BACKEND_ROOT / "data" / "uploads")

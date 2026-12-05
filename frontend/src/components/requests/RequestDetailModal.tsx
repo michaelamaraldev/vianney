@@ -65,6 +65,18 @@ function getRoleLabel(role: string): string {
   return ROLE_LABELS[role as Role] ?? role;
 }
 
+function isSafeHttpUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 interface RequestDetailModalProps {
   requestId: number | null;
   onClose: () => void;
@@ -504,6 +516,10 @@ export function RequestDetailModal({
     }
 
     const trimmedUrl = quoteUrl.trim();
+    if (trimmedUrl && !isSafeHttpUrl(trimmedUrl)) {
+      setActionError("Informe um link válido iniciado por http:// ou https://.");
+      return;
+    }
     if (parsedAmount === null && !trimmedUrl && !quoteFile) {
       setActionError(
         "Informe ao menos o valor, um link ou um arquivo para anexar o orçamento.",
@@ -1160,7 +1176,7 @@ export function RequestDetailModal({
                         </div>
                       )}
 
-                      {detail.suggestion_url && (
+                      {detail.suggestion_url && isSafeHttpUrl(detail.suggestion_url) && (
                         <div className="pt-1">
                           <dt className="text-sm font-semibold text-slate-600">
                             Link de sugestão
@@ -1406,7 +1422,7 @@ export function RequestDetailModal({
                               </p>
                             )}
 
-                            {quote.supplier_url && (
+                            {quote.supplier_url && isSafeHttpUrl(quote.supplier_url) && (
                               <p className="mt-1 text-sm">
                                 <a
                                   href={quote.supplier_url}
