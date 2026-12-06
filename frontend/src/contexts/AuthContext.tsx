@@ -18,6 +18,7 @@ interface AuthContextValue {
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  refreshSession: () => Promise<void>;
   hasAnyRole: (...roles: Role[]) => boolean;
 }
 
@@ -83,6 +84,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const refreshSession = useCallback(async () => {
+    const current = await api.getMe();
+    setSession(current);
+    setOrganizationName(current.settings.organization_name);
+  }, []);
+
   const hasAnyRole = useCallback(
     (...roles: Role[]) => {
       if (!session?.user) return false;
@@ -101,9 +108,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       changePassword,
+      refreshSession,
       hasAnyRole,
     }),
-    [session, organizationName, isLoading, login, logout, changePassword, hasAnyRole],
+    [
+      session,
+      organizationName,
+      isLoading,
+      login,
+      logout,
+      changePassword,
+      refreshSession,
+      hasAnyRole,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

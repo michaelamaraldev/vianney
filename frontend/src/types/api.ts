@@ -207,6 +207,80 @@ export interface PurchaseRequestListResponse {
   page_size: number;
 }
 
+export interface AdminUser {
+  id: number;
+  username: string;
+  full_name: string;
+  email: string | null;
+  department_id: number | null;
+  department_name: string | null;
+  roles: Role[];
+  must_change_password: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface AdminUserCreatePayload {
+  username: string;
+  full_name: string;
+  email?: string | null;
+  department_id?: number | null;
+  roles: Role[];
+  temporary_password?: string | null;
+}
+
+export interface AdminUserUpdatePayload {
+  full_name?: string;
+  email?: string | null;
+  department_id?: number | null;
+  roles?: Role[];
+  is_active?: boolean;
+}
+
+export interface AdminUserCreateResponse {
+  user: AdminUser;
+  temporary_password: string;
+}
+
+export interface AdminPasswordResetResponse {
+  user_id: number;
+  username: string;
+  full_name: string;
+  temporary_password: string;
+}
+
+export interface AdminCategoryCreatePayload {
+  name: string;
+  description?: string | null;
+  sort_order?: number;
+}
+
+export interface AdminCategoryUpdatePayload {
+  name?: string;
+  description?: string | null;
+  sort_order?: number;
+  is_active?: boolean;
+}
+
+export interface AdminDepartmentCreatePayload {
+  name: string;
+  manager_user_id?: number | null;
+}
+
+export interface AdminDepartmentUpdatePayload {
+  name?: string;
+  manager_user_id?: number | null;
+  is_active?: boolean;
+}
+
+export interface SystemSettingsUpdatePayload {
+  organization_name: string;
+  require_quote_on_create: RequireQuoteMode;
+  approval_flow_mode: ApprovalFlowMode;
+  enable_departments: boolean;
+  auto_approve_limit_brl: number;
+}
+
 export const ROLE_LABELS: Record<Role, string> = {
   SOLICITANTE: "Solicitante",
   APROVADOR: "Aprovador",

@@ -1,0 +1,35 @@
+title = "Vianney — Gitleaks Security Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "vianney-secret-key"
+description = "Vianney SECRET_KEY hardcoded with a real value"
+regex = '''(?i)\bSECRET_KEY\s*[:=]\s*["']?[A-Za-z0-9_\-+/=.]{16,}["']?'''
+keywords = ["secret_key"]
+
+[[rules]]
+id = "postgres-url-with-password"
+description = "PostgreSQL connection URL containing an embedded password"
+regex = '''postgres(?:ql)?(?:\+\w+)?://[^:\s/'"]+:[^@\s/'"]+@[^/\s'"]+'''
+keywords = ["postgres://", "postgresql://", "postgresql+"]
+
+[[rules]]
+id = "supabase-service-role-key"
+description = "Supabase service_role API key assignment"
+regex = '''(?i)\bSUPABASE_SERVICE_ROLE_KEY\s*[:=]\s*["']?[A-Za-z0-9._\-]{20,}["']?'''
+keywords = ["supabase_service_role_key"]
+
+[allowlist]
+description = "Strict allowlist for documented placeholders, synthetic test fixtures, and known non-secret literals"
+paths = [
+  '''^\.env\.example$''',
+  '''^backend/tests/.*''',
+  '''^README\.md$''',
+]
+regexes = [
+  '''dev-only-secret-key-troque-em-producao-vianney-2026''',
+  '''troque-esta-chave-em-producao-com-pelo-menos-32-caracteres''',
+  '''ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789''',
+]

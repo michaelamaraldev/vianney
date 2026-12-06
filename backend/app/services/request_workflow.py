@@ -39,6 +39,7 @@ from app.schemas.requests import (
     PurchaseRequestSummaryRead,
     RejectRequestPayload,
     RequestQuoteRead,
+    validate_safe_http_url,
 )
 from app.services.settings_service import get_all_system_settings
 from app.services.storage import StoredFileInfo
@@ -109,6 +110,18 @@ def _format_datetime_pt(value: datetime | None) -> str:
     if value is None:
         return ""
     return value.strftime("%d/%m/%Y %H:%M")
+
+
+CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_csv_cell(value: str | None) -> str:
+    """Neutraliza CSV/Formula Injection prefixando apóstrofo em células textuais perigosas."""
+    if not value:
+        return ""
+    if value[0] in CSV_FORMULA_PREFIXES:
+        return f"'{value}"
+    return value
 
 
 def _normalize_enum_str(value: RequestStatusEnum | UrgencyEnum | QuoteTypeEnum | str | None) -> str | None:
@@ -568,11 +581,20 @@ def add_quote_to_request(
     stored_file: StoredFileInfo | None = None,
 ) -> RequestQuote:
     req = _load_request_for_detail(db, request_id)
-    if _is_only_requester(user) and req.requester_id != user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Você não tem permissão para adicionar orçamento a este pedido.",
-        )
+    if _is_only_requester(user):
+        if req.requester_id != user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Você não tem permissão para adicionar orçamento a este pedido.",
+            )
+        if req.status not in {
+            RequestStatusEnum.AGUARDANDO_APROVACAO.value,
+            RequestStatusEnum.AGUARDANDO_FINANCEIRO.value,
+        }:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="O solicitante só pode anexar orçamento enquanto o pedido aguarda aprovação.",
+            )
 
     if req.status in {RequestStatusEnum.REJEITADO.value, RequestStatusEnum.CANCELADO.value}:
         raise HTTPException(
@@ -597,7 +619,13 @@ def add_quote_to_request(
         )
 
     clean_supplier = supplier_name.strip() if supplier_name and supplier_name.strip() else None
-    clean_url = supplier_url.strip() if supplier_url and supplier_url.strip() else None
+    try:
+        clean_url = validate_safe_http_url(supplier_url)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        )
     clean_notes = notes.strip() if notes and notes.strip() else None
 
     if amount_brl is None and stored_file is None and clean_url is None:
@@ -1101,18 +1129,18 @@ def export_requests_csv(
                 _format_datetime_pt(req.created_at),
                 STATUS_LABELS_PT.get(req.status, req.status),
                 "Urgente" if req.urgency == UrgencyEnum.URGENTE.value else "Normal",
-                req.category.name if req.category else "",
-                req.department.name if req.department else "",
-                req.requester.full_name if req.requester else "",
-                req.item_name,
+                _sanitize_csv_cell(req.category.name if req.category else ""),
+                _sanitize_csv_cell(req.department.name if req.department else ""),
+                _sanitize_csv_cell(req.requester.full_name if req.requester else ""),
+                _sanitize_csv_cell(req.item_name),
                 _format_quantity_pt(req.quantity),
                 req.unit,
-                req.supplier_name or "",
+                _sanitize_csv_cell(req.supplier_name or ""),
                 _format_brl_number(req.estimated_total_brl),
                 _format_brl_number(req.paid_total_brl),
                 _format_datetime_pt(req.purchased_at),
                 _format_datetime_pt(req.received_confirmed_at),
-                req.cancellation_or_rejection_reason or "",
+                _sanitize_csv_cell(req.cancellation_or_rejection_reason or ""),
             ]
         )
 

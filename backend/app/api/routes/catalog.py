@@ -1,13 +1,9 @@
-from typing import Any
-
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_active_ready_user, require_roles
+from app.api.deps import get_db, require_active_ready_user
 from app.models.entities import Category, Department, User
-from app.models.enums import RoleEnum
 from app.schemas.catalog import CategoryRead, DepartmentRead
-from app.services.settings_service import get_all_system_settings
 
 router = APIRouter(tags=["catalog"])
 
@@ -36,11 +32,3 @@ def list_active_departments(
         .order_by(Department.name.asc())
         .all()
     )
-
-
-@router.get("/admin/settings")
-def read_admin_settings(
-    _admin_user: User = Depends(require_roles(RoleEnum.ADMIN)),
-    db: Session = Depends(get_db),
-) -> dict[str, Any]:
-    return get_all_system_settings(db)

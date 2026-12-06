@@ -1,6 +1,16 @@
 import type {
+  AdminCategoryCreatePayload,
+  AdminCategoryUpdatePayload,
+  AdminDepartmentCreatePayload,
+  AdminDepartmentUpdatePayload,
+  AdminPasswordResetResponse,
+  AdminUser,
+  AdminUserCreatePayload,
+  AdminUserCreateResponse,
+  AdminUserUpdatePayload,
   Category,
   Department,
+  PublicSystemSettings,
   PurchaseRequestCreate,
   PurchaseRequestDetail,
   PurchaseRequestListResponse,
@@ -8,6 +18,7 @@ import type {
   RequestScope,
   RequestStatus,
   SessionInfo,
+  SystemSettingsUpdatePayload,
   Urgency,
 } from "../types/api";
 
@@ -221,4 +232,64 @@ export const api = {
   getQuoteFileUrl,
 
   getExportCsvUrl,
+
+  adminListUsers: () => request<AdminUser[]>("/api/admin/users"),
+
+  adminCreateUser: (payload: AdminUserCreatePayload) =>
+    request<AdminUserCreateResponse>("/api/admin/users", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpdateUser: (id: number, payload: AdminUserUpdatePayload) =>
+    request<AdminUser>(`/api/admin/users/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  adminResetUserPassword: (id: number, temporaryPassword?: string) =>
+    request<AdminPasswordResetResponse>(`/api/admin/users/${id}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify(
+        temporaryPassword?.trim()
+          ? { temporary_password: temporaryPassword.trim() }
+          : {},
+      ),
+    }),
+
+  adminListCategories: () => request<Category[]>("/api/admin/categories"),
+
+  adminCreateCategory: (payload: AdminCategoryCreatePayload) =>
+    request<Category>("/api/admin/categories", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpdateCategory: (id: number, payload: AdminCategoryUpdatePayload) =>
+    request<Category>(`/api/admin/categories/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  adminListDepartments: () => request<Department[]>("/api/admin/departments"),
+
+  adminCreateDepartment: (payload: AdminDepartmentCreatePayload) =>
+    request<Department>("/api/admin/departments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpdateDepartment: (id: number, payload: AdminDepartmentUpdatePayload) =>
+    request<Department>(`/api/admin/departments/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  adminGetSettings: () => request<PublicSystemSettings>("/api/admin/settings"),
+
+  adminUpdateSettings: (payload: SystemSettingsUpdatePayload) =>
+    request<PublicSystemSettings>("/api/admin/settings", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
 };
