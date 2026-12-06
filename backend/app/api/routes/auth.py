@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_user, get_db
+from app.core.rate_limit import extract_client_ip, login_rate_limiter
 from app.core.security import (
     clear_auth_cookie,
     create_access_token,
@@ -66,10 +67,20 @@ def get_public_info(db: Session = Depends(get_db)) -> dict[str, str]:
 @router.post("/login", response_model=SessionInfoRead)
 def login(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ) -> SessionInfoRead:
     normalized_username = payload.username.strip().lower()
+    client_ip = extract_client_ip(request)
+    rate_result = login_rate_limiter.check_and_record(client_ip, normalized_username)
+    if not rate_result.allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Muitas tentativas de login. Aguarde alguns instantes e tente novamente.",
+            headers={"Retry-After": str(rate_result.retry_after_seconds)},
+        )
+
     user = (
         db.query(User)
         .options(joinedload(User.department), joinedload(User.role_entries))

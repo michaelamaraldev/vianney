@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -18,6 +19,21 @@ def _strip_optional_str(value: str | None) -> str | None:
         return None
     cleaned = value.strip()
     return cleaned if cleaned else None
+
+
+def validate_safe_http_url(value: str | None) -> str | None:
+    cleaned = _strip_optional_str(value)
+    if cleaned is None:
+        return None
+    if any(ord(ch) < 32 for ch in cleaned):
+        raise ValueError("Informe um link válido iniciado por http:// ou https://.")
+    lowered = cleaned.lower()
+    if not (lowered.startswith("http://") or lowered.startswith("https://")):
+        raise ValueError("O link deve começar com http:// ou https://.")
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("Informe um link válido iniciado por http:// ou https://.")
+    return cleaned
 
 
 class UserBriefRead(BaseModel):
@@ -63,10 +79,15 @@ class PurchaseRequestCreate(BaseModel):
             raise ValueError("Informe o nome do item com pelo menos 2 caracteres.")
         return cleaned
 
-    @field_validator("item_details", "suggestion_url", "urgency_reason", "supplier_name")
+    @field_validator("item_details", "urgency_reason", "supplier_name")
     @classmethod
     def clean_optional_fields(cls, value: str | None) -> str | None:
         return _strip_optional_str(value)
+
+    @field_validator("suggestion_url")
+    @classmethod
+    def clean_suggestion_url(cls, value: str | None) -> str | None:
+        return validate_safe_http_url(value)
 
     @model_validator(mode="after")
     def validate_urgency_reason(self) -> "PurchaseRequestCreate":

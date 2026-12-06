@@ -1,9 +1,11 @@
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Literal
+from urllib.parse import quote as url_quote
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_active_ready_user
@@ -153,12 +155,12 @@ async def upload_request_quote(
 
 
 @router.get("/{request_id}/quotes/{quote_id}/file")
-def download_request_quote_file(
+async def download_request_quote_file(
     request_id: int,
     quote_id: int,
     current_user: User = Depends(require_active_ready_user),
     db: Session = Depends(get_db),
-) -> FileResponse:
+) -> Response:
     # Valida existência e permissão de visualização do pedido
     get_purchase_request_detail(db, current_user, request_id)
 
@@ -176,11 +178,21 @@ def download_request_quote_file(
             detail="Anexo de orçamento não encontrado.",
         )
 
-    local_path = get_storage_backend().resolve_local_path(quote.file_storage_key)
-    return FileResponse(
-        path=str(local_path),
+    storage = get_storage_backend()
+    file_bytes = await storage.read_file(quote.file_storage_key)
+
+    raw_name = Path(quote.file_original_name or quote.file_storage_key).name
+    ascii_fallback = "".join(
+        ch if 32 <= ord(ch) < 127 and ch not in {'"', "\\", ";"} else "_"
+        for ch in raw_name
+    ).strip() or "anexo"
+    utf8_name = url_quote(raw_name, safe="")
+    content_disposition = f'attachment; filename="{ascii_fallback}"; filename*=UTF-8\'\'{utf8_name}'
+
+    return Response(
+        content=file_bytes,
         media_type=quote.file_mime_type or "application/octet-stream",
-        filename=quote.file_original_name or local_path.name,
+        headers={"Content-Disposition": content_disposition},
     )
 
 
