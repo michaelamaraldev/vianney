@@ -6,7 +6,7 @@
 
 BEGIN;
 
--- 1. Habilitar Row Level Security (RLS) nas 9 tabelas de domínio
+-- 1. Habilitar Row Level Security (RLS) nas 12 tabelas de domínio
 --    Sem policies permissivas para anon/authenticated, PostgREST bloqueia tudo
 --    por padrão enquanto o backend (role postgres / owner) mantém acesso total.
 ALTER TABLE public.departments ENABLE ROW LEVEL SECURITY;
@@ -18,6 +18,9 @@ ALTER TABLE public.request_quotes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.request_approvals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.request_timeline ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.system_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.catalog_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stock_lots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stock_movements ENABLE ROW LEVEL SECURITY;
 
 -- Habilitar RLS também em alembic_version (impede leitura externa via PostgREST)
 DO $$
@@ -67,5 +70,38 @@ CREATE INDEX IF NOT EXISTS ix_request_approvals_decided_by_id
 
 CREATE INDEX IF NOT EXISTS ix_request_timeline_actor_user_id
     ON public.request_timeline (actor_user_id);
+
+CREATE INDEX IF NOT EXISTS ix_purchase_requests_catalog_item_id
+    ON public.purchase_requests (catalog_item_id);
+
+CREATE INDEX IF NOT EXISTS ix_catalog_items_category_id
+    ON public.catalog_items (category_id);
+
+CREATE INDEX IF NOT EXISTS ix_stock_lots_catalog_item_id
+    ON public.stock_lots (catalog_item_id);
+
+CREATE INDEX IF NOT EXISTS ix_stock_lots_request_id
+    ON public.stock_lots (request_id);
+
+CREATE INDEX IF NOT EXISTS ix_stock_lots_created_by_id
+    ON public.stock_lots (created_by_id);
+
+CREATE INDEX IF NOT EXISTS ix_stock_lots_fefo
+    ON public.stock_lots (catalog_item_id, expiry_date, id);
+
+CREATE INDEX IF NOT EXISTS ix_stock_movements_catalog_item_id
+    ON public.stock_movements (catalog_item_id);
+
+CREATE INDEX IF NOT EXISTS ix_stock_movements_lot_id
+    ON public.stock_movements (lot_id);
+
+CREATE INDEX IF NOT EXISTS ix_stock_movements_request_id
+    ON public.stock_movements (request_id);
+
+CREATE INDEX IF NOT EXISTS ix_stock_movements_actor_user_id
+    ON public.stock_movements (actor_user_id);
+
+CREATE INDEX IF NOT EXISTS ix_stock_movements_item_created
+    ON public.stock_movements (catalog_item_id, created_at);
 
 COMMIT;

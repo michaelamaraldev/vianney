@@ -67,3 +67,16 @@ class RequireQuoteModeEnum(str, Enum):
 class ApprovalFlowModeEnum(str, Enum):
     SINGLE = "SINGLE"
     TWO_STEP_COORD_FIN = "TWO_STEP_COORD_FIN"
+
+
+class StockLotSourceEnum(str, Enum):
+    PEDIDO = "PEDIDO"
+    INVENTARIO_INICIAL = "INVENTARIO_INICIAL"
+    AJUSTE = "AJUSTE"
+
+
+class StockMovementTypeEnum(str, Enum):
+    ENTRADA = "ENTRADA"
+    SAIDA = "SAIDA"
+    AJUSTE = "AJUSTE"
+    PERDA_VENCIMENTO = "PERDA_VENCIMENTO"
