@@ -200,6 +200,7 @@ class SystemSettingsUpdate(BaseModel):
     require_quote_on_create: RequireQuoteModeEnum
     approval_flow_mode: ApprovalFlowModeEnum
     enable_departments: bool
+    enable_stock: bool = True
     auto_approve_limit_brl: float = Field(..., ge=0.0)
 
     @field_validator("organization_name")

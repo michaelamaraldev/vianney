@@ -357,3 +357,68 @@ def test_admin_system_settings_update(
     assert check == body
     pub = client.get("/api/auth/public-info").json()
     assert pub["organization_name"] == "Associação São João Maria Vianney"
+
+
+def test_comprador_manages_categories_but_blocked_from_users_and_settings(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    run_seed(db_session, with_demo_users=True)
+
+    # Ana é COMPRADOR (não ADMIN)
+    login = client.post(
+        "/api/auth/login",
+        json={"username": "ana.compras", "password": "123456"},
+    )
+    assert login.status_code == 200
+    assert "COMPRADOR" in login.json()["user"]["roles"]
+    assert "ADMIN" not in login.json()["user"]["roles"]
+
+    # Pode listar, criar e editar categorias em /api/admin/categories
+    list_cats = client.get("/api/admin/categories")
+    assert list_cats.status_code == 200
+    assert len(list_cats.json()) == 7
+
+    created = client.post(
+        "/api/admin/categories",
+        json={"name": "Hortifruti", "description": "Frutas e verduras frescas", "sort_order": 80},
+    )
+    assert created.status_code == 201
+    cat_id = created.json()["id"]
+
+    patched = client.patch(
+        f"/api/admin/categories/{cat_id}",
+        json={"description": "Frutas, legumes e verduras", "is_active": False},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["is_active"] is False
+
+    # Recebe 403 em /api/admin/users, /api/admin/departments e /api/admin/settings
+    assert client.get("/api/admin/users").status_code == 403
+    assert (
+        client.post(
+            "/api/admin/users",
+            json={
+                "username": "nao.pode",
+                "full_name": "Não Pode",
+                "roles": ["SOLICITANTE"],
+            },
+        ).status_code
+        == 403
+    )
+    assert client.get("/api/admin/departments").status_code == 403
+    assert client.get("/api/admin/settings").status_code == 403
+    assert (
+        client.put(
+            "/api/admin/settings",
+            json={
+                "organization_name": "Tentativa",
+                "require_quote_on_create": "NONE",
+                "approval_flow_mode": "SINGLE",
+                "enable_departments": False,
+                "enable_stock": True,
+                "auto_approve_limit_brl": 0.0,
+            },
+        ).status_code
+        == 403
+    )

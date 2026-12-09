@@ -51,6 +51,7 @@ def _build_session_info(db: Session, user: User) -> SessionInfoRead:
             raw_settings.get("approval_flow_mode", ApprovalFlowModeEnum.SINGLE.value)
         ),
         enable_departments=bool(raw_settings.get("enable_departments", False)),
+        enable_stock=bool(raw_settings.get("enable_stock", True)),
         auto_approve_limit_brl=float(raw_settings.get("auto_approve_limit_brl", 0.0)),
     )
     return SessionInfoRead(user=user_read, settings=public_settings)
