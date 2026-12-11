@@ -87,8 +87,9 @@ interface TempPasswordNotice {
 }
 
 export function AdminPage() {
-  const { user: currentUser, settings: sessionSettings, refreshSession } = useAuth();
-  const [activeTab, setActiveTab] = useState<AdminTab>("users");
+  const { user: currentUser, settings: sessionSettings, refreshSession, hasAnyRole } = useAuth();
+  const isAdmin = hasAnyRole("ADMIN");
+  const [activeTab, setActiveTab] = useState<AdminTab>(isAdmin ? "users" : "categories");
 
   // Dados carregados
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -151,6 +152,7 @@ export function AdminPage() {
   const [requireQuote, setRequireQuote] = useState<RequireQuoteMode>("NONE");
   const [approvalMode, setApprovalMode] = useState<ApprovalFlowMode>("SINGLE");
   const [enableDepartments, setEnableDepartments] = useState(false);
+  const [enableStock, setEnableStock] = useState(true);
   const [autoApproveLimit, setAutoApproveLimit] = useState("0");
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
@@ -159,6 +161,12 @@ export function AdminPage() {
     setIsLoading(true);
     setPageError(null);
     try {
+      if (!isAdmin) {
+        const categoriesData = await api.adminListCategories();
+        setCategories(categoriesData);
+        return;
+      }
+
       const [usersData, categoriesData, departmentsData, settingsData] = await Promise.all([
         api.adminListUsers(),
         api.adminListCategories(),
@@ -173,17 +181,26 @@ export function AdminPage() {
       setRequireQuote(settingsData.require_quote_on_create);
       setApprovalMode(settingsData.approval_flow_mode);
       setEnableDepartments(settingsData.enable_departments);
+      setEnableStock(Boolean(settingsData.enable_stock));
       setAutoApproveLimit(String(settingsData.auto_approve_limit_brl ?? 0));
     } catch (err) {
       setPageError(
         err instanceof ApiError
           ? err.message
-          : "Não foi possível carregar os dados de administração.",
+          : isAdmin
+            ? "Não foi possível carregar os dados de administração."
+            : "Não foi possível carregar as categorias de produto.",
       );
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (!isAdmin && activeTab !== "categories") {
+      setActiveTab("categories");
+    }
+  }, [isAdmin, activeTab]);
 
   useEffect(() => {
     void loadAll();
@@ -602,12 +619,14 @@ export function AdminPage() {
         require_quote_on_create: requireQuote,
         approval_flow_mode: approvalMode,
         enable_departments: enableDepartments,
+        enable_stock: enableStock,
         auto_approve_limit_brl: normalizedLimit,
       });
       setOrgName(updated.organization_name);
       setRequireQuote(updated.require_quote_on_create);
       setApprovalMode(updated.approval_flow_mode);
       setEnableDepartments(updated.enable_departments);
+      setEnableStock(Boolean(updated.enable_stock));
       setAutoApproveLimit(String(updated.auto_approve_limit_brl ?? 0));
 
       await refreshSession();
@@ -625,12 +644,15 @@ export function AdminPage() {
     }
   }
 
-  const tabs: { id: AdminTab; label: string; count?: number; icon: typeof Users }[] = [
+  const allTabs: { id: AdminTab; label: string; count?: number; icon: typeof Users }[] = [
     { id: "users", label: "Usuários e Senhas", count: users.length, icon: Users },
     { id: "categories", label: "Categorias", count: categories.length, icon: FolderKanban },
     { id: "departments", label: "Departamentos", count: departments.length, icon: Building2 },
     { id: "settings", label: "Configurações da Associação", icon: Settings },
   ];
+  const tabs = isAdmin
+    ? allTabs
+    : allTabs.filter((tab) => tab.id === "categories");
 
   const activeDepartments = departments.filter((d) => d.is_active);
   const departmentsEnabledInSystem = sessionSettings?.enable_departments ?? enableDepartments;
@@ -640,9 +662,13 @@ export function AdminPage() {
       {/* Cabeçalho */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Administração do Sistema</h1>
+          <h1 className="text-2xl font-bold text-slate-900">
+            {isAdmin ? "Administração do Sistema" : "Gerenciar Categorias de Produto"}
+          </h1>
           <p className="mt-1 text-base text-slate-600">
-            Cadastre pessoas, redefina senhas, organize categorias e ajuste as regras de compra da associação.
+            {isAdmin
+              ? "Cadastre pessoas, redefina senhas, organize categorias e ajuste as regras de compra da associação."
+              : "Crie, edite, ordene ou desative categorias exibidas nos pedidos de compra e no estoque."}
           </p>
         </div>
 
@@ -679,53 +705,55 @@ export function AdminPage() {
         </AlertBox>
       )}
 
-      {/* Abas internas grandes e claras */}
-      <div
-        role="tablist"
-        aria-label="Seções de administração"
-        className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
-      >
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              role="tab"
-              type="button"
-              aria-selected={isActive}
-              onClick={() => {
-                setActiveTab(tab.id);
-                setSuccessMessage(null);
-              }}
-              className={`flex min-h-14 items-center justify-between gap-3 rounded-xl border-2 px-4 py-3 text-left text-base font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                isActive
-                  ? "border-teal-700 bg-teal-50 text-teal-950 shadow-sm"
-                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <Icon
-                  className={`h-5 w-5 shrink-0 ${isActive ? "text-teal-700" : "text-slate-500"}`}
-                  aria-hidden="true"
-                />
-                <span>{tab.label}</span>
-              </span>
-              {typeof tab.count === "number" && (
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-sm font-bold ${
-                    isActive
-                      ? "bg-teal-700 text-white"
-                      : "bg-slate-100 text-slate-700"
-                  }`}
-                >
-                  {tab.count}
+      {/* Abas internas grandes e claras (exibidas para ADMIN) */}
+      {isAdmin && (
+        <div
+          role="tablist"
+          aria-label="Seções de administração"
+          className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={isActive}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setSuccessMessage(null);
+                }}
+                className={`flex min-h-14 items-center justify-between gap-3 rounded-xl border-2 px-4 py-3 text-left text-base font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  isActive
+                    ? "border-teal-700 bg-teal-50 text-teal-950 shadow-sm"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Icon
+                    className={`h-5 w-5 shrink-0 ${isActive ? "text-teal-700" : "text-slate-500"}`}
+                    aria-hidden="true"
+                  />
+                  <span>{tab.label}</span>
                 </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+                {typeof tab.count === "number" && (
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-sm font-bold ${
+                      isActive
+                        ? "bg-teal-700 text-white"
+                        : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {isLoading ? (
         <Card>
@@ -1114,6 +1142,25 @@ export function AdminPage() {
                       </span>
                       <span className="mt-0.5 block text-sm text-slate-600">
                         Quando desmarcado, o formulário de novo pedido fica mais curto e simples.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
+                <div className="rounded-xl border-2 border-slate-200 bg-slate-50 p-4">
+                  <label className="flex cursor-pointer items-start gap-3.5">
+                    <input
+                      type="checkbox"
+                      checked={enableStock}
+                      onChange={(e) => setEnableStock(e.target.checked)}
+                      className="mt-1 h-6 w-6 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600"
+                    />
+                    <span>
+                      <span className="block text-base font-bold text-slate-900">
+                        Ativar Controle de Estoque com Validade
+                      </span>
+                      <span className="mt-0.5 block text-sm text-slate-600">
+                        Exibe a aba Estoque para controlar lotes, datas de validade, alertas de estoque mínimo e baixa automática FEFO.
                       </span>
                     </span>
                   </label>

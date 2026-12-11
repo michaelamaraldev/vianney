@@ -8,6 +8,7 @@ import {
   ExternalLink,
   FileText,
   MessageCircle,
+  PackagePlus,
   Paperclip,
   Plus,
   ShoppingCart,
@@ -33,6 +34,7 @@ import {
   ROLE_LABELS,
   STATUS_LABELS,
   STATUS_TONES,
+  type CatalogItem,
   type PurchaseRequestDetail,
   type QuoteType,
   type Role,
@@ -137,6 +139,15 @@ export function RequestDetailModal({
   const [cancelReason, setCancelReason] = useState("");
   const [isCancelling, setIsCancelling] = useState(false);
 
+  // Entrada no Estoque
+  const [stockCatalogItems, setStockCatalogItems] = useState<CatalogItem[]>([]);
+  const [isLoadingStockItems, setIsLoadingStockItems] = useState(false);
+  const [selectedStockItemId, setSelectedStockItemId] = useState("");
+  const [stockExpiryDate, setStockExpiryDate] = useState("");
+  const [stockEntryNotes, setStockEntryNotes] = useState("");
+  const [isCreatingQuickItem, setIsCreatingQuickItem] = useState(false);
+  const [isRegisteringStockEntry, setIsRegisteringStockEntry] = useState(false);
+
   const resetActionForms = useCallback(() => {
     setApprovalNotes("");
     setShowRejectForm(false);
@@ -156,6 +167,9 @@ export function RequestDetailModal({
     setQuoteFile(null);
     setShowCancelForm(false);
     setCancelReason("");
+    setSelectedStockItemId("");
+    setStockExpiryDate("");
+    setStockEntryNotes("");
   }, []);
 
   const loadDetail = useCallback(async (id: number) => {
@@ -166,6 +180,9 @@ export function RequestDetailModal({
       const data = await api.getRequest(id);
       setDetail(data);
       setPurchaseSupplier(data.supplier_name ?? "");
+      setSelectedStockItemId(
+        data.catalog_item_id ? String(data.catalog_item_id) : "",
+      );
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -201,6 +218,38 @@ export function RequestDetailModal({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [requestId, onClose]);
+
+  const canRegisterStockEntry = Boolean(
+    settings?.enable_stock &&
+      detail &&
+      (detail.status === "COMPRADO" ||
+        detail.status === "ENTREGUE_AGUARDANDO_CONFIRMACAO" ||
+        detail.status === "CONCLUIDO") &&
+      hasAnyRole("COMPRADOR", "ADMIN") &&
+      !detail.stock_entry_registered,
+  );
+
+  useEffect(() => {
+    if (!canRegisterStockEntry) return;
+    let active = true;
+    setIsLoadingStockItems(true);
+    api
+      .listStockItems()
+      .then((items) => {
+        if (!active) return;
+        const activeItems = items.filter((item) => item.is_active);
+        setStockCatalogItems(activeItems);
+      })
+      .catch(() => {
+        // Nao bloqueia o restante do modal
+      })
+      .finally(() => {
+        if (active) setIsLoadingStockItems(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canRegisterStockEntry, detail?.id]);
 
   if (requestId === null) return null;
 
@@ -603,6 +652,94 @@ export function RequestDetailModal({
     }
   }
 
+  const selectedStockItem =
+    stockCatalogItems.find((item) => String(item.id) === selectedStockItemId) ??
+    null;
+
+  async function handleQuickCreateStockItem() {
+    if (!detail || isCreatingQuickItem) return;
+    setIsCreatingQuickItem(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const created = await api.createStockItem({
+        name: detail.item_name.trim(),
+        category_id: detail.category.id,
+        default_unit: detail.unit,
+        tracks_expiry: true,
+        min_stock_quantity: null,
+      });
+      setStockCatalogItems((prev) =>
+        [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setSelectedStockItemId(String(created.id));
+      setActionSuccess(
+        `Item "${created.name}" criado no catálogo de estoque e selecionado abaixo.`,
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível criar o item no catálogo de estoque.",
+      );
+    } finally {
+      setIsCreatingQuickItem(false);
+    }
+  }
+
+  async function handleRegisterStockEntry() {
+    if (!detail || isRegisteringStockEntry) return;
+    setActionError(null);
+    setActionSuccess(null);
+
+    const parsedCatalogId = Number(selectedStockItemId);
+    if (!parsedCatalogId) {
+      setActionError(
+        "Escolha um item do catálogo de estoque ou clique no botão para cadastrá-lo rapidamente.",
+      );
+      return;
+    }
+
+    if (selectedStockItem?.tracks_expiry && !stockExpiryDate) {
+      setActionError(
+        "Este item controla validade. Informe a data de validade do lote.",
+      );
+      return;
+    }
+
+    const qty = Number(detail.quantity);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setActionError("Quantidade inválida no pedido para dar entrada no estoque.");
+      return;
+    }
+
+    setIsRegisteringStockEntry(true);
+    try {
+      await api.registerStockEntry({
+        catalog_item_id: parsedCatalogId,
+        quantity: qty,
+        expiry_date: stockExpiryDate || null,
+        source: "PEDIDO",
+        request_id: detail.id,
+        notes: stockEntryNotes.trim() || null,
+      });
+      const refreshed = await api.getRequest(detail.id);
+      setDetail(refreshed);
+      setStockExpiryDate("");
+      setStockEntryNotes("");
+      setActionSuccess("Entrada registrada no estoque com sucesso!");
+      onUpdated();
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível registrar a entrada no estoque.",
+      );
+    } finally {
+      setIsRegisteringStockEntry(false);
+    }
+  }
+
   function openQuoteForm() {
     setActionError(null);
     if (hasAnyRole("COMPRADOR", "APROVADOR", "ADMIN")) {
@@ -646,6 +783,9 @@ export function RequestDetailModal({
                 </Badge>
                 {detail.urgency === "URGENTE" && (
                   <Badge tone="red">URGENTE</Badge>
+                )}
+                {settings?.enable_stock && detail.stock_entry_registered && (
+                  <Badge tone="green">Entrada registrada no estoque</Badge>
                 )}
               </>
             )}
@@ -1049,6 +1189,118 @@ export function RequestDetailModal({
                       </div>
                     </div>
                   )}
+                </section>
+              )}
+
+              {/* AÇÃO ESTOQUE: Dar Entrada no Estoque */}
+              {canRegisterStockEntry && (
+                <section className="rounded-xl border-2 border-emerald-300 bg-emerald-50/70 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-emerald-900">
+                        Controle de Estoque
+                      </p>
+                      <h3 className="text-lg font-bold text-slate-900">
+                        Dar Entrada no Estoque
+                      </h3>
+                      <p className="mt-0.5 text-sm text-slate-700">
+                        Registre a entrada de{" "}
+                        <strong>{formatQuantity(detail.quantity, detail.unit)}</strong>{" "}
+                        deste pedido diretamente em um lote do estoque.
+                      </p>
+                    </div>
+                    <Badge tone="teal">Pendente de entrada</Badge>
+                  </div>
+
+                  <div className="mt-4 space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <Label htmlFor="stock-entry-item" required>
+                          Item do catálogo de estoque
+                        </Label>
+                        <Select
+                          id="stock-entry-item"
+                          value={selectedStockItemId}
+                          onChange={(e) => setSelectedStockItemId(e.target.value)}
+                          disabled={isLoadingStockItems || isRegisteringStockEntry}
+                        >
+                          <option value="">
+                            {isLoadingStockItems
+                              ? "Carregando itens do estoque..."
+                              : "Selecione um item cadastrado"}
+                          </option>
+                          {stockCatalogItems.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name} ({item.category_name})
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+
+                      <div>
+                        <Label
+                          htmlFor="stock-entry-expiry"
+                          required={Boolean(selectedStockItem?.tracks_expiry)}
+                        >
+                          Data de validade do lote
+                          {selectedStockItem && !selectedStockItem.tracks_expiry
+                            ? " (opcional)"
+                            : ""}
+                        </Label>
+                        <Input
+                          id="stock-entry-expiry"
+                          type="date"
+                          value={stockExpiryDate}
+                          onChange={(e) => setStockExpiryDate(e.target.value)}
+                          disabled={isRegisteringStockEntry}
+                          required={Boolean(selectedStockItem?.tracks_expiry)}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <Label htmlFor="stock-entry-notes">
+                        Observação do lote (opcional)
+                      </Label>
+                      <Input
+                        id="stock-entry-notes"
+                        type="text"
+                        value={stockEntryNotes}
+                        onChange={(e) => setStockEntryNotes(e.target.value)}
+                        placeholder="Ex.: Lote guardado no armário da cozinha"
+                        disabled={isRegisteringStockEntry}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        type="button"
+                        onClick={() => void handleRegisterStockEntry()}
+                        isLoading={isRegisteringStockEntry}
+                        loadingText="Registrando entrada..."
+                        className="bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-600"
+                      >
+                        <PackagePlus className="h-5 w-5" aria-hidden="true" />
+                        <span>Registrar Entrada no Estoque</span>
+                      </Button>
+
+                      {!selectedStockItemId && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => void handleQuickCreateStockItem()}
+                          isLoading={isCreatingQuickItem}
+                          loadingText="Criando item..."
+                          disabled={isRegisteringStockEntry}
+                        >
+                          <Plus className="h-5 w-5" aria-hidden="true" />
+                          <span>
+                            Criar item &ldquo;{detail.item_name}&rdquo; no catálogo
+                          </span>
+                        </Button>
+                      )}
+                    </div>
+                  </div>
                 </section>
               )}
 

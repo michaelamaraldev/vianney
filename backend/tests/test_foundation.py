@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import PROJECT_ROOT, settings
 from app.main import create_app
-from app.models.entities import User
+from app.models.entities import Category, User
 from app.seed import run_seed
 from app.services.storage import LocalStorageBackend
 
@@ -24,9 +24,58 @@ def test_seed_is_idempotent(db_session: Session) -> None:
     first = run_seed(db_session, with_demo_users=True)
     second = run_seed(db_session, with_demo_users=True)
     assert first == second
-    assert first["categories"] == 6
+    assert first["categories"] == 7
     assert first["departments"] == 3
     assert first["users"] == 4
+
+
+def test_seed_production_defaults_and_legacy_category_deactivation(
+    db_session: Session,
+) -> None:
+    # Simula banco legado contendo categorias antigas, incluindo Equipamento de Segurança
+    legacy_names = [
+        "Produto Alimentício",
+        "Material Pedagógico",
+        "Equipamento de Segurança",
+        "Material de Limpeza e Higiene",
+        "Manutenção e Outros",
+    ]
+    for idx, name in enumerate(legacy_names, start=1):
+        db_session.add(Category(name=name, is_active=True, sort_order=idx))
+    db_session.commit()
+
+    # Seed de produção (sem demo users) cria 7 categorias oficiais e 0 departamentos
+    summary = run_seed(db_session, with_demo_users=False)
+    assert summary["departments"] == 0
+    assert summary["users"] == 1
+
+    active_cats = (
+        db_session.query(Category)
+        .filter(Category.is_active.is_(True))
+        .order_by(Category.sort_order.asc())
+        .all()
+    )
+    active_names = [c.name for c in active_cats]
+    assert active_names == [
+        "Material Esportivo/Educativo",
+        "Material de Artesanato",
+        "Material de Escritório",
+        "Material de Limpeza",
+        "Material Alimentício",
+        "Utensílios de Cozinha",
+        "Alimentos",
+    ]
+    assert "Equipamento de Segurança" not in active_names
+
+    # Categorias legadas foram desativadas sem exclusão
+    inactive_names = {
+        c.name
+        for c in db_session.query(Category).filter(Category.is_active.is_(False)).all()
+    }
+    assert set(legacy_names).issubset(inactive_names)
+
+    admin = db_session.query(User).filter(User.username == settings.SEED_ADMIN_USERNAME).one()
+    assert admin.department_id is None
 
 
 def test_full_auth_lifecycle_and_forced_password_change(
@@ -88,7 +137,7 @@ def test_full_auth_lifecycle_and_forced_password_change(
     # 7. Agora consegue acessar categorias e configuracoes de Admin
     cats = client.get("/api/categories")
     assert cats.status_code == 200
-    assert len(cats.json()) == 6
+    assert len(cats.json()) == 7
 
     admin_settings = client.get("/api/admin/settings")
     assert admin_settings.status_code == 200

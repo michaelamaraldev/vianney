@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
+  Boxes,
   CheckCircle2,
   ClipboardList,
   FileSpreadsheet,
+  FolderKanban,
   LogOut,
   PackageCheck,
   Settings,
@@ -21,14 +23,17 @@ export function AppLayout() {
   const location = useLocation();
   const [toApproveCount, setToApproveCount] = useState<number>(0);
   const [toBuyCount, setToBuyCount] = useState<number>(0);
+  const [stockAlertCount, setStockAlertCount] = useState<number>(0);
+  const [stockHasExpired, setStockHasExpired] = useState<boolean>(false);
 
   const canApprove = Boolean(
     user && hasAnyRole("APROVADOR", "COORDENACAO", "FINANCEIRO"),
   );
   const canBuy = Boolean(user && hasAnyRole("COMPRADOR"));
+  const enableStock = Boolean(settings?.enable_stock);
 
   useEffect(() => {
-    if (!user || (!canApprove && !canBuy)) {
+    if (!user || (!canApprove && !canBuy && !enableStock)) {
       return;
     }
 
@@ -63,6 +68,25 @@ export function AppLayout() {
         );
       }
 
+      if (enableStock) {
+        tasks.push(
+          api
+            .getStockSummary()
+            .then((summary) => {
+              if (!cancelled) {
+                setStockAlertCount(
+                  (summary.expired_lots_count ?? 0) +
+                    (summary.below_minimum_count ?? 0),
+                );
+                setStockHasExpired((summary.expired_lots_count ?? 0) > 0);
+              }
+            })
+            .catch(() => {
+              // Silencioso para nunca quebrar a navegacao
+            }),
+        );
+      }
+
       try {
         await Promise.all(tasks);
       } catch {
@@ -75,7 +99,7 @@ export function AppLayout() {
     return () => {
       cancelled = true;
     };
-  }, [user, canApprove, canBuy, location.pathname]);
+  }, [user, canApprove, canBuy, enableStock, location.pathname]);
 
   if (!user) return null;
 
@@ -87,6 +111,7 @@ export function AppLayout() {
     "ADMIN",
   );
   const isAdmin = hasAnyRole("ADMIN");
+  const isBuyerOnly = !isAdmin && hasAnyRole("COMPRADOR");
 
   const navItems = [
     {
@@ -95,6 +120,7 @@ export function AppLayout() {
       icon: ClipboardList,
       visible: true,
       badgeCount: 0,
+      badgeTone: "amber" as const,
     },
     {
       to: "/para-aprovar",
@@ -102,6 +128,7 @@ export function AppLayout() {
       icon: CheckCircle2,
       visible: canApprove,
       badgeCount: toApproveCount,
+      badgeTone: "amber" as const,
     },
     {
       to: "/para-comprar",
@@ -109,6 +136,15 @@ export function AppLayout() {
       icon: ShoppingCart,
       visible: canBuy,
       badgeCount: toBuyCount,
+      badgeTone: "amber" as const,
+    },
+    {
+      to: "/estoque",
+      label: "Estoque",
+      icon: Boxes,
+      visible: enableStock,
+      badgeCount: stockAlertCount,
+      badgeTone: stockHasExpired ? ("red" as const) : ("amber" as const),
     },
     {
       to: "/relatorios",
@@ -116,13 +152,15 @@ export function AppLayout() {
       icon: FileSpreadsheet,
       visible: canSeeAll,
       badgeCount: 0,
+      badgeTone: "amber" as const,
     },
     {
       to: "/admin",
-      label: "Administração",
-      icon: Settings,
-      visible: isAdmin,
+      label: isAdmin ? "Administração" : "Categorias",
+      icon: isAdmin ? Settings : FolderKanban,
+      visible: isAdmin || isBuyerOnly,
       badgeCount: 0,
+      badgeTone: "amber" as const,
     },
   ].filter((item) => item.visible);
 
@@ -130,9 +168,9 @@ export function AppLayout() {
     <div className="min-h-screen bg-slate-50">
       {/* Barra superior anti-erro para computadores compartilhados */}
       <header className="border-b-2 border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-700 text-white">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white">
               <PackageCheck className="h-6 w-6" aria-hidden="true" />
             </div>
             <div>
@@ -145,8 +183,8 @@ export function AppLayout() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5">
-            <UserCircle2 className="h-7 w-7 text-teal-700" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 sm:px-4">
+            <UserCircle2 className="h-7 w-7 shrink-0 text-teal-700" aria-hidden="true" />
             <div className="mr-2">
               <p className="text-sm text-slate-600">Você está conectado como:</p>
               <div className="flex flex-wrap items-center gap-2">
@@ -179,9 +217,9 @@ export function AppLayout() {
         {/* Abas de navegacao grandes e claras */}
         <nav
           aria-label="Navegação principal"
-          className="mx-auto max-w-6xl px-6 pt-1"
+          className="mx-auto max-w-6xl overflow-x-auto px-4 pt-1 sm:px-6"
         >
-          <ul className="flex flex-wrap gap-2">
+          <ul className="flex min-w-max gap-1.5 sm:flex-wrap sm:gap-2">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -190,20 +228,25 @@ export function AppLayout() {
                     to={item.to}
                     className={({ isActive }) =>
                       cn(
-                        "inline-flex min-h-12 items-center gap-2 border-b-4 px-4 py-2.5 text-base font-semibold transition-colors",
+                        "inline-flex min-h-12 items-center gap-2 whitespace-nowrap border-b-4 px-3.5 py-2.5 text-base font-semibold transition-colors sm:px-4",
                         isActive
                           ? "border-teal-700 bg-teal-50/70 text-teal-900"
                           : "border-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900",
                       )
                     }
                   >
-                    <Icon className="h-5 w-5" aria-hidden="true" />
+                    <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                     <span>{item.label}</span>
                     {item.badgeCount > 0 && (
                       <span
-                        title={`${item.badgeCount} pendente(s)`}
-                        aria-label={`${item.badgeCount} pendentes`}
-                        className="inline-flex min-w-6 items-center justify-center rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-bold leading-none text-amber-950"
+                        title={`${item.badgeCount} alerta(s) / pendente(s)`}
+                        aria-label={`${item.badgeCount} alertas ou pendentes`}
+                        className={cn(
+                          "inline-flex min-w-6 items-center justify-center rounded-full border px-2 py-0.5 text-xs font-bold leading-none",
+                          item.badgeTone === "red"
+                            ? "border-red-300 bg-red-100 text-red-900"
+                            : "border-amber-300 bg-amber-100 text-amber-950",
+                        )}
                       >
                         {item.badgeCount}
                       </span>
@@ -216,7 +259,7 @@ export function AppLayout() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 py-8">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
     </div>

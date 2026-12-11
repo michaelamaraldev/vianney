@@ -10,13 +10,22 @@ from app.models.enums import RoleEnum
 from app.services.settings_service import ensure_default_settings
 
 INITIAL_CATEGORIES: list[tuple[str, str, int]] = [
-    ("Produto Alimentício", "Alimentos, merenda, insumos de cozinha e despensa", 10),
-    ("Material Pedagógico", "Papelaria escolar, jogos educativos, livros e atividades", 20),
-    ("Material de Escritório", "Sulfite, canetas, pastas, cartuchos e expediente administrativo", 30),
-    ("Equipamento de Segurança", "EPIs, luvas, sinalização, extintores e proteção individual", 40),
-    ("Material de Limpeza e Higiene", "Produtos de limpeza, descartáveis e higiene pessoal", 50),
-    ("Manutenção e Outros", "Pequenos reparos, utensílios gerais e demais itens", 60),
+    ("Material Esportivo/Educativo", "Bolas, jogos educativos, livros, materiais esportivos e atividades pedagógicas", 10),
+    ("Material de Artesanato", "Tintas, pincéis, papéis especiais, tecidos, colas e insumos para oficinas", 20),
+    ("Material de Escritório", "Sulfite, canetas, pastas, cartuchos, cadernos e expediente administrativo", 30),
+    ("Material de Limpeza", "Produtos de limpeza, descartáveis, higienização e conservação dos ambientes", 40),
+    ("Material Alimentício", "Insumos de cozinha, embalagens, temperos e itens de apoio alimentar", 50),
+    ("Utensílios de Cozinha", "Panelas, talheres, pratos, copos, potes e equipamentos de preparo", 60),
+    ("Alimentos", "Gêneros alimentícios, hortifrúti, merenda e refeições para os atendidos", 70),
 ]
+
+LEGACY_CATEGORY_NAMES: set[str] = {
+    "Produto Alimentício",
+    "Material Pedagógico",
+    "Equipamento de Segurança",
+    "Material de Limpeza e Higiene",
+    "Manutenção e Outros",
+}
 
 INITIAL_DEPARTMENTS: list[str] = [
     "Pedagógico",
@@ -60,15 +69,6 @@ def _ensure_user(
 def run_seed(db: Session, *, with_demo_users: bool = False) -> dict[str, int]:
     ensure_default_settings(db)
 
-    dept_map: dict[str, Department] = {}
-    for dept_name in INITIAL_DEPARTMENTS:
-        dept = db.query(Department).filter(Department.name == dept_name).first()
-        if dept is None:
-            dept = Department(name=dept_name, is_active=True)
-            db.add(dept)
-            db.flush()
-        dept_map[dept_name] = dept
-
     for name, description, sort_order in INITIAL_CATEGORIES:
         cat = db.query(Category).filter(Category.name == name).first()
         if cat is None:
@@ -81,6 +81,12 @@ def run_seed(db: Session, *, with_demo_users: bool = False) -> dict[str, int]:
                 )
             )
 
+    legacy_categories = (
+        db.query(Category).filter(Category.name.in_(LEGACY_CATEGORY_NAMES)).all()
+    )
+    for legacy_cat in legacy_categories:
+        legacy_cat.is_active = False
+
     _ensure_user(
         db,
         username=settings.SEED_ADMIN_USERNAME,
@@ -92,11 +98,20 @@ def run_seed(db: Session, *, with_demo_users: bool = False) -> dict[str, int]:
             RoleEnum.APROVADOR,
             RoleEnum.COMPRADOR,
         ],
-        department_id=dept_map["Administrativo"].id,
+        department_id=None,
         must_change_password=True,
     )
 
     if with_demo_users:
+        dept_map: dict[str, Department] = {}
+        for dept_name in INITIAL_DEPARTMENTS:
+            dept = db.query(Department).filter(Department.name == dept_name).first()
+            if dept is None:
+                dept = Department(name=dept_name, is_active=True)
+                db.add(dept)
+                db.flush()
+            dept_map[dept_name] = dept
+
         _ensure_user(
             db,
             username="maria.silva",

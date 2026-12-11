@@ -8,12 +8,14 @@ from sqlalchemy import case, false, func, or_
 from sqlalchemy.orm import Query, Session, joinedload, selectinload
 
 from app.models.entities import (
+    CatalogItem,
     Category,
     Department,
     PurchaseRequest,
     RequestApproval,
     RequestQuote,
     RequestTimeline,
+    StockLot,
     User,
     utcnow,
 )
@@ -222,6 +224,10 @@ def _hydrate_request_detail(db: Session, req: PurchaseRequest) -> PurchaseReques
     for event in req.timeline_events:
         event.actor_user = users_map.get(event.actor_user_id)
 
+    req.stock_entry_registered = (
+        db.query(StockLot.id).filter(StockLot.request_id == req.id).first() is not None
+    )
+
     return req
 
 
@@ -398,6 +404,15 @@ def create_purchase_request(
         if user_dept is not None and user_dept.is_active:
             department_id = user_dept.id
 
+    catalog_item_id = payload.catalog_item_id
+    if catalog_item_id is not None:
+        catalog_item = db.get(CatalogItem, catalog_item_id)
+        if catalog_item is None or not catalog_item.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Item de estoque inválido ou inativo.",
+            )
+
     require_quote_mode = str(
         sys_settings.get("require_quote_on_create", RequireQuoteModeEnum.NONE.value)
     )
@@ -415,6 +430,7 @@ def create_purchase_request(
         requester_id=user.id,
         category_id=category.id,
         department_id=department_id,
+        catalog_item_id=catalog_item_id,
         item_name=payload.item_name,
         item_details=payload.item_details,
         quantity=payload.quantity,

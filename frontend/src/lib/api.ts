@@ -8,6 +8,10 @@ import type {
   AdminUserCreatePayload,
   AdminUserCreateResponse,
   AdminUserUpdatePayload,
+  CatalogItem,
+  CatalogItemCreatePayload,
+  CatalogItemDetail,
+  CatalogItemUpdatePayload,
   Category,
   Department,
   PublicSystemSettings,
@@ -18,6 +22,15 @@ import type {
   RequestScope,
   RequestStatus,
   SessionInfo,
+  StockAdjustPayload,
+  StockEntryCreatePayload,
+  StockExpiryLossPayload,
+  StockLot,
+  StockMovementListResponse,
+  StockMovementType,
+  StockSummary,
+  StockWithdrawPayload,
+  StockWithdrawResponse,
   SystemSettingsUpdatePayload,
   Urgency,
 } from "../types/api";
@@ -51,6 +64,45 @@ export interface MarkPurchasedPayload {
   paid_total_brl?: number | null;
   supplier_name?: string | null;
   notes?: string | null;
+}
+
+export interface ListStockItemsParams {
+  category_id?: number | string | "";
+  q?: string;
+  only_alerts?: boolean;
+  include_inactive?: boolean;
+}
+
+export interface ListStockMovementsParams {
+  catalog_item_id?: number | string | "";
+  movement_type?: StockMovementType | "";
+  page?: number;
+  page_size?: number;
+}
+
+function buildStockItemsFilterParams(
+  params: ListStockItemsParams = {},
+): URLSearchParams {
+  const searchParams = new URLSearchParams();
+  if (params.category_id !== undefined && params.category_id !== "") {
+    searchParams.set("category_id", String(params.category_id));
+  }
+  if (params.q && params.q.trim()) {
+    searchParams.set("q", params.q.trim());
+  }
+  if (params.only_alerts) {
+    searchParams.set("only_alerts", "true");
+  }
+  if (params.include_inactive) {
+    searchParams.set("include_inactive", "true");
+  }
+  return searchParams;
+}
+
+export function getStockExportCsvUrl(params: ListStockItemsParams = {}): string {
+  const searchParams = buildStockItemsFilterParams(params);
+  const query = searchParams.toString();
+  return query ? `/api/stock/export.csv?${query}` : "/api/stock/export.csv";
 }
 
 function buildRequestFilterParams(
@@ -292,4 +344,76 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+
+  // --- Controle de Estoque com Validade ---
+  getStockSummary: () => request<StockSummary>("/api/stock/summary"),
+
+  listStockItems: (params: ListStockItemsParams = {}) => {
+    const searchParams = buildStockItemsFilterParams(params);
+    const query = searchParams.toString();
+    return request<CatalogItem[]>(
+      query ? `/api/stock/items?${query}` : "/api/stock/items",
+    );
+  },
+
+  getStockItem: (id: number) =>
+    request<CatalogItemDetail>(`/api/stock/items/${id}`),
+
+  createStockItem: (payload: CatalogItemCreatePayload) =>
+    request<CatalogItem>("/api/stock/items", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateStockItem: (id: number, payload: CatalogItemUpdatePayload) =>
+    request<CatalogItem>(`/api/stock/items/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  registerStockEntry: (payload: StockEntryCreatePayload) =>
+    request<StockLot>("/api/stock/entries", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  withdrawStockFefo: (itemId: number, payload: StockWithdrawPayload) =>
+    request<StockWithdrawResponse>(`/api/stock/items/${itemId}/withdraw`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  registerExpiryLoss: (lotId: number, payload: StockExpiryLossPayload = {}) =>
+    request<StockLot>(`/api/stock/lots/${lotId}/expiry-loss`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  adjustStockLot: (lotId: number, payload: StockAdjustPayload) =>
+    request<StockLot>(`/api/stock/lots/${lotId}/adjust`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  listStockMovements: (params: ListStockMovementsParams = {}) => {
+    const searchParams = new URLSearchParams();
+    if (params.catalog_item_id !== undefined && params.catalog_item_id !== "") {
+      searchParams.set("catalog_item_id", String(params.catalog_item_id));
+    }
+    if (params.movement_type) {
+      searchParams.set("movement_type", params.movement_type);
+    }
+    if (params.page !== undefined) {
+      searchParams.set("page", String(params.page));
+    }
+    if (params.page_size !== undefined) {
+      searchParams.set("page_size", String(params.page_size));
+    }
+    const query = searchParams.toString();
+    return request<StockMovementListResponse>(
+      query ? `/api/stock/movements?${query}` : "/api/stock/movements",
+    );
+  },
+
+  getStockExportCsvUrl,
 };

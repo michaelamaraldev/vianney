@@ -61,6 +61,7 @@ class DepartmentBriefRead(BaseModel):
 class PurchaseRequestCreate(BaseModel):
     category_id: int
     department_id: int | None = None
+    catalog_item_id: int | None = None
     item_name: str = Field(..., min_length=2, max_length=200)
     item_details: str | None = Field(default=None, max_length=4000)
     quantity: Decimal = Field(..., gt=0)
@@ -175,6 +176,8 @@ class PurchaseRequestSummaryRead(BaseModel):
 
 
 class PurchaseRequestDetailRead(PurchaseRequestSummaryRead):
+    catalog_item_id: int | None = None
+    stock_entry_registered: bool = False
     quotes: list[RequestQuoteRead] = Field(default_factory=list)
     approvals: list[RequestApprovalRead] = Field(default_factory=list)
     timeline_events: list[RequestTimelineRead] = Field(default_factory=list)

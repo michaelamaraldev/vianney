@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
-from app.api.routes import admin, auth, catalog, health, requests
+from app.api.routes import admin, auth, catalog, health, requests, stock
 from app.core.config import settings
 from app.core.rate_limit import login_rate_limiter
 
@@ -90,6 +90,7 @@ def create_app(static_dir_override: str | None = None) -> FastAPI:
     application.include_router(catalog.router, prefix="/api")
     application.include_router(requests.router, prefix="/api")
     application.include_router(admin.router, prefix="/api")
+    application.include_router(stock.router, prefix="/api")
 
     frontend_dist = Path(static_dir_override or settings.STATIC_FRONTEND_DIR)
     index_html = frontend_dist / "index.html"
