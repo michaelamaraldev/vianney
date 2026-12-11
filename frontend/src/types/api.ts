@@ -77,6 +77,7 @@ export interface PublicSystemSettings {
   require_quote_on_create: RequireQuoteMode;
   approval_flow_mode: ApprovalFlowMode;
   enable_departments: boolean;
+  enable_stock: boolean;
   auto_approve_limit_brl: number;
 }
 
@@ -153,6 +154,7 @@ export interface RequestTimelineEvent {
 export interface PurchaseRequestCreate {
   category_id: number;
   department_id?: number | null;
+  catalog_item_id?: number | null;
   item_name: string;
   item_details?: string | null;
   quantity: number | string;
@@ -190,6 +192,8 @@ export interface PurchaseRequestSummary {
 }
 
 export interface PurchaseRequestDetail extends PurchaseRequestSummary {
+  catalog_item_id: number | null;
+  stock_entry_registered: boolean;
   quotes: RequestQuote[];
   approvals: RequestApproval[];
   timeline_events: RequestTimelineEvent[];
@@ -278,7 +282,133 @@ export interface SystemSettingsUpdatePayload {
   require_quote_on_create: RequireQuoteMode;
   approval_flow_mode: ApprovalFlowMode;
   enable_departments: boolean;
+  enable_stock: boolean;
   auto_approve_limit_brl: number;
+}
+
+// --- Controle de Estoque com Validade ---
+
+export type StockLotSource = "PEDIDO" | "INVENTARIO_INICIAL" | "AJUSTE";
+
+export type StockMovementType =
+  | "ENTRADA"
+  | "SAIDA"
+  | "AJUSTE"
+  | "PERDA_VENCIMENTO";
+
+export interface StockSummary {
+  total_items: number;
+  below_minimum_count: number;
+  expiring_30d_count: number;
+  expired_lots_count: number;
+}
+
+export interface CatalogItem {
+  id: number;
+  name: string;
+  category_id: number;
+  category_name: string;
+  default_unit: Unit;
+  tracks_expiry: boolean;
+  min_stock_quantity: string | number | null;
+  is_active: boolean;
+  total_quantity: string | number;
+  usable_quantity: string | number;
+  expired_quantity: string | number;
+  expiring_soon_quantity: string | number;
+  next_expiry_date: string | null;
+  is_below_minimum: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface StockLot {
+  id: number;
+  catalog_item_id: number;
+  initial_quantity: string | number;
+  current_quantity: string | number;
+  expiry_date: string | null;
+  source: StockLotSource;
+  request_id: number | null;
+  notes: string | null;
+  created_by_id: number;
+  created_by_name?: string | null;
+  created_at: string;
+  is_expired?: boolean;
+  is_expiring_soon?: boolean;
+}
+
+export interface StockMovement {
+  id: number;
+  catalog_item_id: number;
+  catalog_item_name?: string | null;
+  lot_id: number | null;
+  movement_type: StockMovementType;
+  quantity: string | number;
+  reason: string | null;
+  request_id: number | null;
+  actor_user_id: number;
+  actor_user_name?: string | null;
+  created_at: string;
+}
+
+export interface CatalogItemDetail extends CatalogItem {
+  lots: StockLot[];
+  movements: StockMovement[];
+}
+
+export interface CatalogItemCreatePayload {
+  name: string;
+  category_id: number;
+  default_unit: Unit;
+  tracks_expiry: boolean;
+  min_stock_quantity?: number | null;
+}
+
+export interface CatalogItemUpdatePayload {
+  name?: string;
+  category_id?: number;
+  default_unit?: Unit;
+  tracks_expiry?: boolean;
+  min_stock_quantity?: number | null;
+  is_active?: boolean;
+}
+
+export interface StockEntryCreatePayload {
+  catalog_item_id: number;
+  quantity: number;
+  expiry_date?: string | null;
+  source: StockLotSource;
+  request_id?: number | null;
+  notes?: string | null;
+}
+
+export interface StockWithdrawPayload {
+  quantity: number;
+  reason?: string | null;
+}
+
+export interface StockExpiryLossPayload {
+  quantity?: number | null;
+  reason?: string | null;
+}
+
+export interface StockMovementListResponse {
+  items: StockMovement[];
+  total_count: number;
+  page: number;
+  page_size: number;
+}
+
+export interface StockWithdrawResponse {
+  catalog_item: CatalogItem;
+  withdrawn_quantity: string | number;
+  movements: StockMovement[];
+}
+
+export interface StockAdjustPayload {
+  new_quantity: number;
+  reason: string;
 }
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -330,4 +460,24 @@ export const QUOTE_TYPE_LABELS: Record<QuoteType, string> = {
   ESTIMATIVA_SOLICITANTE: "Estimativa do solicitante",
   COTACAO_COMPRADOR: "Cotação de compras",
   COMPROVANTE_COMPRA: "Comprovante de compra",
+};
+
+export const STOCK_LOT_SOURCE_LABELS: Record<StockLotSource, string> = {
+  PEDIDO: "Pedido de compra",
+  INVENTARIO_INICIAL: "Inventário inicial / doação",
+  AJUSTE: "Ajuste manual",
+};
+
+export const STOCK_MOVEMENT_TYPE_LABELS: Record<StockMovementType, string> = {
+  ENTRADA: "Entrada",
+  SAIDA: "Saída (Retirada)",
+  AJUSTE: "Ajuste de saldo",
+  PERDA_VENCIMENTO: "Perda por vencimento",
+};
+
+export const STOCK_MOVEMENT_TYPE_TONES: Record<StockMovementType, BadgeTone> = {
+  ENTRADA: "green",
+  SAIDA: "teal",
+  AJUSTE: "amber",
+  PERDA_VENCIMENTO: "red",
 };

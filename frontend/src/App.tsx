@@ -9,6 +9,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { MyRequestsPage } from "./pages/MyRequestsPage";
 import { NewRequestPage } from "./pages/NewRequestPage";
 import { ReportsPage } from "./pages/ReportsPage";
+import { StockPage } from "./pages/StockPage";
 import type { Role } from "./types/api";
 import type { ReactNode } from "react";
 
@@ -27,7 +28,7 @@ function RoleGuard({
 }
 
 function AppRoutes() {
-  const { user, isLoading } = useAuth();
+  const { user, settings, isLoading } = useAuth();
 
   if (isLoading) {
     return (
@@ -77,6 +78,16 @@ function AppRoutes() {
           }
         />
         <Route
+          path="/estoque"
+          element={
+            settings?.enable_stock ? (
+              <StockPage />
+            ) : (
+              <Navigate to="/meus-pedidos" replace />
+            )
+          }
+        />
+        <Route
           path="/relatorios"
           element={
             <RoleGuard
@@ -95,7 +106,7 @@ function AppRoutes() {
         <Route
           path="/admin"
           element={
-            <RoleGuard roles={["ADMIN"]}>
+            <RoleGuard roles={["ADMIN", "COMPRADOR"]}>
               <AdminPage />
             </RoleGuard>
           }
