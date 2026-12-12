@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -46,6 +47,7 @@ import {
   Input,
   Label,
   Select,
+  Skeleton,
   Textarea,
 } from "../ui/primitives";
 
@@ -357,11 +359,12 @@ export function RequestDetailModal({
       setApprovalNotes("");
       setShowRejectForm(false);
       setRejectReason("");
-      setActionSuccess(
+      const successMsg =
         updated.status === "AGUARDANDO_FINANCEIRO"
           ? "1ª etapa aprovada! Pedido encaminhado para aprovação do Financeiro."
-          : "Pedido aprovado com sucesso! Liberado para compras.",
-      );
+          : "Pedido aprovado com sucesso! Liberado para compras.";
+      setActionSuccess(successMsg);
+      toast.success(successMsg);
       onUpdated();
     } catch (err) {
       setActionError(
@@ -389,7 +392,9 @@ export function RequestDetailModal({
       setDetail(updated);
       setShowRejectForm(false);
       setRejectReason("");
-      setActionSuccess("Pedido rejeitado e registrado no histórico.");
+      const rejectMsg = "Pedido rejeitado e registrado no histórico.";
+      setActionSuccess(rejectMsg);
+      toast.success(rejectMsg);
       onUpdated();
     } catch (err) {
       setActionError(
@@ -456,12 +461,13 @@ export function RequestDetailModal({
         setActionError(
           `Compra registrada, porém houve falha ao enviar o comprovante: ${receiptWarning}`,
         );
+        toast.warning("Compra registrada, mas houve falha ao enviar o comprovante.");
       } else {
-        setActionSuccess(
-          purchaseReceiptFile
-            ? "Compra registrada e comprovante anexado com sucesso!"
-            : "Compra registrada com sucesso!",
-        );
+        const purchaseMsg = purchaseReceiptFile
+          ? "Compra registrada e comprovante anexado com sucesso!"
+          : "Compra registrada com sucesso!";
+        setActionSuccess(purchaseMsg);
+        toast.success(purchaseMsg);
       }
       onUpdated();
     } catch (err) {
@@ -487,9 +493,10 @@ export function RequestDetailModal({
       );
       setDetail(updated);
       setDeliveryNotes("");
-      setActionSuccess(
-        "Entrega registrada! Aguardando confirmação de recebimento do solicitante.",
-      );
+      const deliveryMsg =
+        "Entrega registrada! Aguardando confirmação de recebimento do solicitante.";
+      setActionSuccess(deliveryMsg);
+      toast.success(deliveryMsg);
       onUpdated();
     } catch (err) {
       setActionError(
@@ -510,7 +517,9 @@ export function RequestDetailModal({
     try {
       const updated = await api.confirmReceipt(detail.id);
       setDetail(updated);
-      setActionSuccess("Recebimento confirmado com sucesso! Pedido concluído.");
+      const receiptMsg = "Recebimento confirmado com sucesso! Pedido concluído.";
+      setActionSuccess(receiptMsg);
+      toast.success(receiptMsg);
       onUpdated();
     } catch (err) {
       setActionError(
@@ -541,9 +550,10 @@ export function RequestDetailModal({
       setDetail(updated);
       setShowAssistedForm(false);
       setAssistedNote("");
-      setActionSuccess(
-        "Baixa assistida registrada com sucesso! Pedido concluído.",
-      );
+      const assistedMsg =
+        "Baixa assistida registrada com sucesso! Pedido concluído.";
+      setActionSuccess(assistedMsg);
+      toast.success(assistedMsg);
       onUpdated();
     } catch (err) {
       setActionError(
@@ -608,7 +618,9 @@ export function RequestDetailModal({
       setQuoteUrl("");
       setQuoteNotes("");
       setQuoteFile(null);
-      setActionSuccess("Orçamento/anexo adicionado com sucesso!");
+      const quoteMsg = "Orçamento/anexo adicionado com sucesso!";
+      setActionSuccess(quoteMsg);
+      toast.success(quoteMsg);
       onUpdated();
     } catch (err) {
       setActionError(
@@ -639,7 +651,9 @@ export function RequestDetailModal({
       setDetail(updated);
       setShowCancelForm(false);
       setCancelReason("");
-      setActionSuccess("Pedido cancelado com sucesso.");
+      const cancelMsg = "Pedido cancelado com sucesso.";
+      setActionSuccess(cancelMsg);
+      toast.success(cancelMsg);
       onUpdated();
     } catch (err) {
       setActionError(
@@ -673,9 +687,9 @@ export function RequestDetailModal({
         [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
       );
       setSelectedStockItemId(String(created.id));
-      setActionSuccess(
-        `Item "${created.name}" criado no catálogo de estoque e selecionado abaixo.`,
-      );
+      const quickItemMsg = `Item "${created.name}" criado no catálogo de estoque e selecionado abaixo.`;
+      setActionSuccess(quickItemMsg);
+      toast.success(`Item "${created.name}" cadastrado no estoque!`);
     } catch (err) {
       setActionError(
         err instanceof ApiError
@@ -727,7 +741,9 @@ export function RequestDetailModal({
       setDetail(refreshed);
       setStockExpiryDate("");
       setStockEntryNotes("");
-      setActionSuccess("Entrada registrada no estoque com sucesso!");
+      const stockEntryMsg = "Entrada registrada no estoque com sucesso!";
+      setActionSuccess(stockEntryMsg);
+      toast.success(stockEntryMsg);
       onUpdated();
     } catch (err) {
       setActionError(
@@ -758,7 +774,7 @@ export function RequestDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-3 backdrop-blur-[2px] sm:p-4 vianney-backdrop-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="request-detail-modal-title"
@@ -766,13 +782,13 @@ export function RequestDetailModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white vianney-shadow-modal vianney-modal-in">
         {/* Cabecalho */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/90 bg-[#F7FAFB] px-6 py-4">
           <div className="flex flex-wrap items-center gap-2.5">
             <h2
               id="request-detail-modal-title"
-              className="text-xl font-bold text-slate-900"
+              className="font-display text-xl font-bold text-[#0A1033] tabular-nums"
             >
               Pedido #{requestId}
             </h2>
@@ -795,7 +811,7 @@ export function RequestDetailModal({
             type="button"
             variant="outline"
             onClick={onClose}
-            className="px-4 py-2 text-sm"
+            className="px-4 text-sm"
           >
             <X className="h-4 w-4" aria-hidden="true" />
             <span>Fechar</span>
@@ -805,9 +821,22 @@ export function RequestDetailModal({
         {/* Corpo com rolagem */}
         <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
           {isLoading && (
-            <p className="py-8 text-center text-base font-medium text-slate-600">
-              Carregando informações do pedido...
-            </p>
+            <div
+              className="space-y-5 py-2"
+              aria-busy="true"
+              aria-label="Carregando informações do pedido..."
+            >
+              <Skeleton className="h-24 w-full rounded-xl" />
+              <div className="grid gap-6 md:grid-cols-2">
+                <div className="space-y-4">
+                  <Skeleton className="h-56 w-full rounded-xl" />
+                  <Skeleton className="h-36 w-full rounded-xl" />
+                </div>
+                <div className="space-y-4">
+                  <Skeleton className="h-64 w-full rounded-xl" />
+                </div>
+              </div>
+            </div>
           )}
 
           {error && (
@@ -832,13 +861,13 @@ export function RequestDetailModal({
             <>
               {/* ACAO DO MOMENTO: Aprovar / Rejeitar */}
               {canApproveOrReject && (
-                <section className="rounded-xl border-2 border-amber-300 bg-amber-50/80 p-5">
+                <section className="rounded-xl border border-amber-300 bg-amber-50/75 p-5 shadow-[0_1px_2px_rgba(10,16,51,0.04)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-wide text-amber-900">
+                      <p className="text-xs font-bold uppercase tracking-wider text-amber-900">
                         Ação do Momento
                       </p>
-                      <h3 className="text-lg font-bold text-slate-900">
+                      <h3 className="mt-0.5 font-display text-lg font-bold text-[#0A1033]">
                         {detail.status === "AGUARDANDO_FINANCEIRO"
                           ? "Aprovação Financeira (2ª etapa)"
                           : isTwoStepFlow
@@ -939,13 +968,13 @@ export function RequestDetailModal({
 
               {/* ACAO DO MOMENTO: Registrar Compra */}
               {canMarkPurchased && (
-                <section className="rounded-xl border-2 border-teal-300 bg-teal-50/70 p-5">
+                <section className="rounded-xl border border-[#1EA7B4]/40 bg-[#EBF7F8]/70 p-5 shadow-[0_1px_2px_rgba(10,16,51,0.04)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-wide text-teal-900">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#0F6872]">
                         Ação do Momento
                       </p>
-                      <h3 className="text-lg font-bold text-slate-900">
+                      <h3 className="mt-0.5 font-display text-lg font-bold text-[#0A1033]">
                         Registrar Compra Realizada
                       </h3>
                     </div>
@@ -1006,7 +1035,7 @@ export function RequestDetailModal({
                         type="file"
                         accept={ACCEPTED_FILE_TYPES}
                         onChange={handleSelectPurchaseFile}
-                        className="block w-full rounded-lg border-2 border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-teal-700 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white hover:file:bg-teal-800"
+                        className="block w-full rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-[#147E89] file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white hover:file:bg-[#0F6872]"
                       />
                       <p className="mt-1 text-xs text-slate-600">
                         PDF, JPG, PNG ou WebP até 5 MB. Imagens são otimizadas automaticamente.
@@ -1030,13 +1059,13 @@ export function RequestDetailModal({
 
               {/* ACAO DO MOMENTO: Registrar Entrega */}
               {canMarkDelivered && (
-                <section className="rounded-xl border-2 border-teal-300 bg-teal-50/70 p-5">
+                <section className="rounded-xl border border-[#1EA7B4]/40 bg-[#EBF7F8]/70 p-5 shadow-[0_1px_2px_rgba(10,16,51,0.04)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-wide text-teal-900">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#0F6872]">
                         Ação do Momento
                       </p>
-                      <h3 className="text-lg font-bold text-slate-900">
+                      <h3 className="mt-0.5 font-display text-lg font-bold text-[#0A1033]">
                         Registrar Entrega ao Solicitante
                       </h3>
                     </div>
@@ -1081,13 +1110,13 @@ export function RequestDetailModal({
 
               {/* ACAO DO MOMENTO: Confirmar recebimento (Solicitante) */}
               {canConfirmOwnReceipt && (
-                <section className="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-5">
+                <section className="rounded-xl border border-emerald-300 bg-emerald-50/80 p-5 shadow-[0_1px_2px_rgba(10,16,51,0.04)]">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-wide text-emerald-900">
+                      <p className="text-xs font-bold uppercase tracking-wider text-emerald-900">
                         Ação do Momento
                       </p>
-                      <p className="text-lg font-bold text-emerald-950">
+                      <p className="mt-0.5 font-display text-lg font-bold text-emerald-950">
                         Você já recebeu este produto?
                       </p>
                       <p className="mt-0.5 text-base text-emerald-900">
@@ -1112,15 +1141,15 @@ export function RequestDetailModal({
 
               {/* ACAO SECUNDARIA: Baixa Assistida (COMPRADOR / ADMIN quando nao eh o solicitante) */}
               {canConfirmAssistedReceipt && (
-                <section className="rounded-xl border-2 border-slate-300 bg-slate-50 p-5">
+                <section className="rounded-xl border border-slate-300/90 bg-[#F7FAFB] p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                      <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
                         {detail.status === "ENTREGUE_AGUARDANDO_CONFIRMACAO"
                           ? "Ação do Momento (Opcional)"
                           : "Ação Secundária"}
                       </p>
-                      <h3 className="text-base font-bold text-slate-900">
+                      <h3 className="mt-0.5 font-display text-base font-bold text-[#0A1033]">
                         Baixa assistida de recebimento
                       </h3>
                       <p className="mt-0.5 text-sm text-slate-700">
@@ -1194,18 +1223,20 @@ export function RequestDetailModal({
 
               {/* AÇÃO ESTOQUE: Dar Entrada no Estoque */}
               {canRegisterStockEntry && (
-                <section className="rounded-xl border-2 border-emerald-300 bg-emerald-50/70 p-5">
+                <section className="rounded-xl border border-emerald-300 bg-emerald-50/75 p-5 shadow-[0_1px_2px_rgba(10,16,51,0.04)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-wide text-emerald-900">
+                      <p className="text-xs font-bold uppercase tracking-wider text-emerald-900">
                         Controle de Estoque
                       </p>
-                      <h3 className="text-lg font-bold text-slate-900">
+                      <h3 className="mt-0.5 font-display text-lg font-bold text-[#0A1033]">
                         Dar Entrada no Estoque
                       </h3>
                       <p className="mt-0.5 text-sm text-slate-700">
                         Registre a entrada de{" "}
-                        <strong>{formatQuantity(detail.quantity, detail.unit)}</strong>{" "}
+                        <strong className="tabular-nums text-[#0A1033]">
+                          {formatQuantity(detail.quantity, detail.unit)}
+                        </strong>{" "}
                         deste pedido diretamente em um lote do estoque.
                       </p>
                     </div>
@@ -1342,35 +1373,35 @@ export function RequestDetailModal({
               <div className="grid gap-6 md:grid-cols-2">
                 {/* Coluna esquerda: Dados do item, Metadados operacionais e Orcamentos */}
                 <div className="space-y-5">
-                  <section className="rounded-xl border border-slate-200 bg-slate-50/70 p-5">
-                    <h3 className="mb-3 text-lg font-bold text-slate-900">
+                  <section className="rounded-xl border border-slate-200/90 bg-[#F7FAFB] p-5">
+                    <h3 className="mb-3.5 font-display text-lg font-bold text-[#0A1033]">
                       Dados do Pedido
                     </h3>
 
-                    <dl className="space-y-2.5 text-base">
+                    <dl className="space-y-3 text-base">
                       <div>
-                        <dt className="text-sm font-semibold text-slate-600">
+                        <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                           Item solicitado
                         </dt>
-                        <dd className="text-lg font-bold text-slate-900">
+                        <dd className="mt-0.5 font-display text-lg font-bold text-[#0A1033]">
                           {detail.item_name}
                         </dd>
                       </div>
 
                       <div className="grid grid-cols-2 gap-3 pt-1">
                         <div>
-                          <dt className="text-sm font-semibold text-slate-600">
+                          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                             Quantidade
                           </dt>
-                          <dd className="font-semibold text-slate-900">
+                          <dd className="mt-0.5 font-semibold text-[#0A1033] tabular-nums">
                             {formatQuantity(detail.quantity, detail.unit)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-sm font-semibold text-slate-600">
+                          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                             Categoria
                           </dt>
-                          <dd className="font-semibold text-slate-900">
+                          <dd className="mt-0.5 font-semibold text-[#0A1033]">
                             {detail.category.name}
                           </dd>
                         </div>
@@ -1378,10 +1409,10 @@ export function RequestDetailModal({
 
                       {detail.department && (
                         <div>
-                          <dt className="text-sm font-semibold text-slate-600">
+                          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                             Setor / Departamento
                           </dt>
-                          <dd className="font-medium text-slate-900">
+                          <dd className="mt-0.5 font-medium text-[#0A1033]">
                             {detail.department.name}
                           </dd>
                         </div>
@@ -1389,18 +1420,18 @@ export function RequestDetailModal({
 
                       <div className="grid grid-cols-2 gap-3 pt-1">
                         <div>
-                          <dt className="text-sm font-semibold text-slate-600">
+                          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                             Valor estimado
                           </dt>
-                          <dd className="font-semibold text-slate-900">
+                          <dd className="mt-0.5 font-semibold text-[#0A1033] tabular-nums">
                             {formatCurrencyBRL(detail.estimated_total_brl)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-sm font-semibold text-slate-600">
+                          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                             Valor pago
                           </dt>
-                          <dd className="font-semibold text-emerald-800">
+                          <dd className="mt-0.5 font-semibold text-emerald-800 tabular-nums">
                             {formatCurrencyBRL(detail.paid_total_brl)}
                           </dd>
                         </div>
@@ -1408,10 +1439,10 @@ export function RequestDetailModal({
 
                       {detail.supplier_name && (
                         <div>
-                          <dt className="text-sm font-semibold text-slate-600">
+                          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                             Fornecedor / Loja
                           </dt>
-                          <dd className="font-medium text-slate-900">
+                          <dd className="mt-0.5 font-medium text-[#0A1033]">
                             {detail.supplier_name}
                           </dd>
                         </div>
@@ -1419,10 +1450,10 @@ export function RequestDetailModal({
 
                       {detail.item_details && (
                         <div>
-                          <dt className="text-sm font-semibold text-slate-600">
+                          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                             Detalhes / Especificação
                           </dt>
-                          <dd className="whitespace-pre-line text-slate-800">
+                          <dd className="mt-0.5 whitespace-pre-line text-slate-800">
                             {detail.item_details}
                           </dd>
                         </div>
@@ -1430,7 +1461,7 @@ export function RequestDetailModal({
 
                       {detail.suggestion_url && isSafeHttpUrl(detail.suggestion_url) && (
                         <div className="pt-1">
-                          <dt className="text-sm font-semibold text-slate-600">
+                          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                             Link de sugestão
                           </dt>
                           <dd className="mt-1">
@@ -1438,7 +1469,7 @@ export function RequestDetailModal({
                               href={detail.suggestion_url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 font-semibold text-teal-800 underline hover:text-teal-950"
+                              className="inline-flex items-center gap-1.5 font-semibold text-[#147E89] underline hover:text-[#0F6872]"
                             >
                               <ExternalLink className="h-4 w-4" aria-hidden="true" />
                               <span className="break-all">
@@ -1449,19 +1480,19 @@ export function RequestDetailModal({
                         </div>
                       )}
 
-                      <div className="border-t border-slate-200 pt-2.5 text-sm text-slate-600">
+                      <div className="border-t border-slate-200 pt-2.5 text-sm text-slate-600 tabular-nums">
                         Solicitado por{" "}
-                        <strong className="text-slate-900">
+                        <strong className="text-[#0A1033]">
                           {detail.requester.full_name}
                         </strong>{" "}
                         em {formatDateTimeBR(detail.created_at)}
                       </div>
 
                       {hasOperationalMetadata && (
-                        <div className="space-y-1.5 border-t border-slate-200 pt-2.5 text-sm text-slate-700">
+                        <div className="space-y-1.5 border-t border-slate-200 pt-2.5 text-sm text-slate-700 tabular-nums">
                           {(detail.purchased_by || detail.purchased_at) && (
                             <p>
-                              <strong className="text-slate-900">Compra:</strong>{" "}
+                              <strong className="text-[#0A1033]">Compra:</strong>{" "}
                               {detail.purchased_by
                                 ? detail.purchased_by.full_name
                                 : "Registrada"}
@@ -1472,14 +1503,14 @@ export function RequestDetailModal({
                           )}
                           {detail.delivered_at && (
                             <p>
-                              <strong className="text-slate-900">Entrega registrada:</strong>{" "}
+                              <strong className="text-[#0A1033]">Entrega registrada:</strong>{" "}
                               {formatDateTimeBR(detail.delivered_at)}
                             </p>
                           )}
                           {(detail.received_confirmed_by ||
                             detail.received_confirmed_at) && (
                             <p>
-                              <strong className="text-slate-900">
+                              <strong className="text-[#0A1033]">
                                 Recebimento confirmado:
                               </strong>{" "}
                               {detail.received_confirmed_by
@@ -1503,14 +1534,14 @@ export function RequestDetailModal({
                   </section>
 
                   {/* Orcamentos e Anexos */}
-                  <section className="rounded-xl border border-slate-200 bg-white p-5">
+                  <section className="rounded-xl border border-slate-200/90 bg-white p-5 vianney-shadow-card">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <Paperclip
-                          className="h-5 w-5 text-teal-700"
+                          className="h-5 w-5 text-[#147E89]"
                           aria-hidden="true"
                         />
-                        <h3 className="text-lg font-bold text-slate-900">
+                        <h3 className="font-display text-lg font-bold text-[#0A1033] tabular-nums">
                           Orçamentos e Anexos ({detail.quotes.length})
                         </h3>
                       </div>
@@ -1520,7 +1551,7 @@ export function RequestDetailModal({
                           type="button"
                           variant="outline"
                           onClick={openQuoteForm}
-                          className="min-h-10 px-3 py-1.5 text-sm"
+                          className="px-3.5 text-sm"
                         >
                           <Plus className="h-4 w-4" aria-hidden="true" />
                           <span>Anexar orçamento</span>
@@ -1529,8 +1560,8 @@ export function RequestDetailModal({
                     </div>
 
                     {canAddQuote && showQuoteForm && (
-                      <div className="mb-4 space-y-3 rounded-lg border-2 border-teal-200 bg-teal-50/40 p-4">
-                        <h4 className="text-base font-bold text-slate-900">
+                      <div className="mb-4 space-y-3 rounded-xl border border-[#1EA7B4]/35 bg-[#EBF7F8]/45 p-4">
+                        <h4 className="font-display text-base font-bold text-[#0A1033]">
                           Novo Orçamento / Comprovante
                         </h4>
 
@@ -1605,7 +1636,7 @@ export function RequestDetailModal({
                             type="file"
                             accept={ACCEPTED_FILE_TYPES}
                             onChange={handleSelectQuoteFile}
-                            className="block w-full rounded-lg border-2 border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-teal-700 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white hover:file:bg-teal-800"
+                            className="block w-full rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-[#147E89] file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white hover:file:bg-[#0F6872]"
                           />
                         </div>
 
@@ -1655,14 +1686,14 @@ export function RequestDetailModal({
                         {detail.quotes.map((quote) => (
                           <li
                             key={quote.id}
-                            className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
+                            className="rounded-lg border border-slate-200/90 bg-[#F7FAFB] p-3.5"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-sm font-bold text-slate-900">
+                              <span className="text-sm font-bold text-[#0A1033]">
                                 {QUOTE_TYPE_LABELS[quote.quote_type]}
                               </span>
                               {quote.amount_brl !== null && (
-                                <span className="text-base font-bold text-teal-900">
+                                <span className="font-display text-base font-bold text-[#0F6872] tabular-nums">
                                   {formatCurrencyBRL(quote.amount_brl)}
                                 </span>
                               )}
@@ -1670,7 +1701,7 @@ export function RequestDetailModal({
 
                             {quote.supplier_name && (
                               <p className="mt-1 text-sm text-slate-700">
-                                Fornecedor: <strong>{quote.supplier_name}</strong>
+                                Fornecedor: <strong className="text-[#0A1033]">{quote.supplier_name}</strong>
                               </p>
                             )}
 
@@ -1680,7 +1711,7 @@ export function RequestDetailModal({
                                   href={quote.supplier_url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 font-semibold text-teal-800 underline hover:text-teal-950"
+                                  className="inline-flex items-center gap-1 font-semibold text-[#147E89] underline hover:text-[#0F6872]"
                                 >
                                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                                   <span className="break-all">Abrir link do orçamento</span>
@@ -1694,8 +1725,8 @@ export function RequestDetailModal({
                               </p>
                             )}
 
-                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-xs text-slate-600">
+                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs text-slate-600 tabular-nums">
                                 Enviado por{" "}
                                 {quote.uploaded_by?.full_name ?? "Usuário"} em{" "}
                                 {formatDateTimeBR(quote.created_at)}
@@ -1706,7 +1737,7 @@ export function RequestDetailModal({
                                   href={api.getQuoteFileUrl(detail.id, quote.id)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-teal-700 bg-white px-3 py-1.5 text-sm font-bold text-teal-800 hover:bg-teal-50"
+                                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#147E89] bg-white px-3.5 py-2 text-sm font-semibold text-[#0F6872] transition-colors duration-150 hover:bg-[#EBF7F8]"
                                 >
                                   <FileText className="h-4 w-4" aria-hidden="true" />
                                   <span>
@@ -1727,13 +1758,13 @@ export function RequestDetailModal({
                 {/* Coluna direita: Historico de Aprovacoes e Linha do tempo */}
                 <div className="space-y-5">
                   {detail.approvals.length > 0 && (
-                    <section className="rounded-xl border border-slate-200 bg-white p-5">
+                    <section className="rounded-xl border border-slate-200/90 bg-white p-5 vianney-shadow-card">
                       <div className="mb-3 flex items-center gap-2">
                         <ClipboardCheck
-                          className="h-5 w-5 text-teal-700"
+                          className="h-5 w-5 text-[#147E89]"
                           aria-hidden="true"
                         />
-                        <h3 className="text-lg font-bold text-slate-900">
+                        <h3 className="font-display text-lg font-bold text-[#0A1033] tabular-nums">
                           Histórico de Aprovações ({detail.approvals.length})
                         </h3>
                       </div>
@@ -1742,10 +1773,10 @@ export function RequestDetailModal({
                         {detail.approvals.map((approval) => (
                           <li
                             key={approval.id}
-                            className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
+                            className="rounded-lg border border-slate-200/90 bg-[#F7FAFB] p-3.5"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-sm font-bold text-slate-900">
+                              <span className="text-sm font-bold text-[#0A1033]">
                                 {approval.step_order}ª etapa —{" "}
                                 {getRoleLabel(approval.required_role)}
                               </span>
@@ -1759,9 +1790,9 @@ export function RequestDetailModal({
                                   : "Rejeitado"}
                               </Badge>
                             </div>
-                            <p className="mt-1 text-sm text-slate-700">
+                            <p className="mt-1 text-sm text-slate-700 tabular-nums">
                               Por{" "}
-                              <strong className="text-slate-900">
+                              <strong className="text-[#0A1033]">
                                 {approval.decided_by?.full_name ?? "Usuário"}
                               </strong>{" "}
                               em {formatDateTimeBR(approval.decided_at)}
@@ -1780,10 +1811,10 @@ export function RequestDetailModal({
                     </section>
                   )}
 
-                  <section className="rounded-xl border border-slate-200 bg-white p-5">
+                  <section className="rounded-xl border border-slate-200/90 bg-white p-5 vianney-shadow-card">
                     <div className="mb-4 flex items-center gap-2">
-                      <Clock className="h-5 w-5 text-teal-700" aria-hidden="true" />
-                      <h3 className="text-lg font-bold text-slate-900">
+                      <Clock className="h-5 w-5 text-[#147E89]" aria-hidden="true" />
+                      <h3 className="font-display text-lg font-bold text-[#0A1033]">
                         Linha do Tempo do Pedido
                       </h3>
                     </div>
@@ -1793,17 +1824,17 @@ export function RequestDetailModal({
                         Ainda não há eventos registrados.
                       </p>
                     ) : (
-                      <ol className="relative space-y-4 border-l-2 border-slate-200 pl-5">
+                      <ol className="relative space-y-4 border-l-2 border-[#1EA7B4]/35 pl-5">
                         {detail.timeline_events.map((ev) => (
                           <li key={ev.id} className="relative">
                             <span
-                              className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-white bg-teal-700"
+                              className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-white bg-[#147E89] ring-4 ring-[#EBF7F8]"
                               aria-hidden="true"
                             />
-                            <p className="text-sm font-semibold text-slate-600">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 tabular-nums">
                               {formatDateTimeBR(ev.created_at)}
                             </p>
-                            <p className="mt-0.5 text-base font-medium text-slate-900">
+                            <p className="mt-0.5 text-base font-medium text-[#0A1033]">
                               {ev.message}
                             </p>
                             {ev.actor_user && (
@@ -1878,7 +1909,7 @@ export function RequestDetailModal({
 
         {/* Rodape com acoes secundarias */}
         {detail && !isLoading && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/90 bg-[#F7FAFB] px-6 py-4">
             <div className="flex flex-wrap items-center gap-3">
               {onCopyRequest && (
                 <Button

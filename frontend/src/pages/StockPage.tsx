@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import {
   AlertOctagon,
   AlertTriangle,
@@ -39,9 +40,12 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Input,
   Label,
   Select,
+  Skeleton,
+  StatCard,
   Textarea,
 } from "../components/ui/primitives";
 
@@ -327,7 +331,9 @@ export function StockPage() {
           tracks_expiry: itemTracksExpiry,
           min_stock_quantity: parsedMin,
         });
-        setSuccessMessage(`Item "${updated.name}" atualizado com sucesso.`);
+        const msg = `Item "${updated.name}" atualizado com sucesso.`;
+        setSuccessMessage(msg);
+        toast.success(msg);
       } else {
         const created = await api.createStockItem({
           name: itemName.trim(),
@@ -336,7 +342,9 @@ export function StockPage() {
           tracks_expiry: itemTracksExpiry,
           min_stock_quantity: parsedMin,
         });
-        setSuccessMessage(`Item "${created.name}" cadastrado no estoque.`);
+        const msg = `Item "${created.name}" cadastrado no estoque.`;
+        setSuccessMessage(msg);
+        toast.success(msg);
       }
       setShowItemModal(false);
       await loadData();
@@ -344,11 +352,12 @@ export function StockPage() {
         await loadItemDetail(detailItemId);
       }
     } catch (err) {
-      setItemFormError(
+      const errMsg =
         err instanceof ApiError
           ? err.message
-          : "Não foi possível salvar o item no estoque.",
-      );
+          : "Não foi possível salvar o item no estoque.";
+      setItemFormError(errMsg);
+      toast.error(errMsg);
     } finally {
       setIsSavingItem(false);
     }
@@ -407,19 +416,20 @@ export function StockPage() {
         notes: entryNotes.trim() || null,
       });
       setShowEntryModal(false);
-      setSuccessMessage(
-        `Entrada registrada com sucesso para "${selectedEntryItem?.name ?? "item"}".`,
-      );
+      const msg = `Entrada registrada com sucesso para "${selectedEntryItem?.name ?? "item"}".`;
+      setSuccessMessage(msg);
+      toast.success(msg);
       await loadData();
       if (detailItemId === parsedItemId) {
         await loadItemDetail(parsedItemId);
       }
     } catch (err) {
-      setEntryFormError(
+      const errMsg =
         err instanceof ApiError
           ? err.message
-          : "Não foi possível registrar a entrada do lote.",
-      );
+          : "Não foi possível registrar a entrada do lote.";
+      setEntryFormError(errMsg);
+      toast.error(errMsg);
     } finally {
       setIsSavingEntry(false);
     }
@@ -469,19 +479,20 @@ export function StockPage() {
         reason: withdrawReason.trim() || null,
       });
       setShowWithdrawModal(false);
-      setSuccessMessage(
-        `Retirada FEFO registrada com sucesso para "${selectedWithdrawItem?.name ?? "item"}".`,
-      );
+      const msg = `Retirada FEFO registrada com sucesso para "${selectedWithdrawItem?.name ?? "item"}".`;
+      setSuccessMessage(msg);
+      toast.success(msg);
       await loadData();
       if (detailItemId === parsedItemId) {
         await loadItemDetail(parsedItemId);
       }
     } catch (err) {
-      setWithdrawFormError(
+      const errMsg =
         err instanceof ApiError
           ? err.message
-          : "Não foi possível registrar a retirada do estoque.",
-      );
+          : "Não foi possível registrar a retirada do estoque.";
+      setWithdrawFormError(errMsg);
+      toast.error(errMsg);
     } finally {
       setIsWithdrawing(false);
     }
@@ -500,14 +511,17 @@ export function StockPage() {
       });
       setLossLot(null);
       setLossReason("");
-      setDetailActionSuccess("Perda por vencimento registrada e saldo do lote zerado.");
+      const msg = "Perda por vencimento registrada e saldo do lote zerado.";
+      setDetailActionSuccess(msg);
+      toast.success(msg);
       await Promise.all([loadItemDetail(detailData.id), loadData()]);
     } catch (err) {
-      setDetailError(
+      const errMsg =
         err instanceof ApiError
           ? err.message
-          : "Não foi possível registrar a perda do lote.",
-      );
+          : "Não foi possível registrar a perda do lote.";
+      setDetailError(errMsg);
+      toast.error(errMsg);
     } finally {
       setIsSubmittingLoss(false);
     }
@@ -538,14 +552,17 @@ export function StockPage() {
       setAdjustLot(null);
       setAdjustNewQty("");
       setAdjustReason("");
-      setDetailActionSuccess("Saldo do lote ajustado com sucesso.");
+      const msg = "Saldo do lote ajustado com sucesso.";
+      setDetailActionSuccess(msg);
+      toast.success(msg);
       await Promise.all([loadItemDetail(detailData.id), loadData()]);
     } catch (err) {
-      setDetailError(
+      const errMsg =
         err instanceof ApiError
           ? err.message
-          : "Não foi possível ajustar o saldo do lote.",
-      );
+          : "Não foi possível ajustar o saldo do lote.";
+      setDetailError(errMsg);
+      toast.error(errMsg);
     } finally {
       setIsSubmittingAdjust(false);
     }
@@ -583,12 +600,23 @@ export function StockPage() {
     only_alerts: onlyAlerts || undefined,
   });
 
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || categoryFilter || onlyAlerts || activeCardFilter !== "all",
+  );
+
+  function handleClearStockFilters() {
+    setSearchQuery("");
+    setCategoryFilter("");
+    setOnlyAlerts(false);
+    setActiveCardFilter("all");
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 vianney-fade-up">
       {/* Cabeçalho */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl font-bold text-[#0A1033]">
             Controle de Estoque e Validades
           </h1>
           <p className="mt-1 text-base text-slate-600">
@@ -610,85 +638,38 @@ export function StockPage() {
 
       {/* 4 Cards clicáveis de alerta */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <button
-          type="button"
+        <StatCard
+          tone="red"
+          icon={<AlertOctagon className="h-5 w-5" aria-hidden="true" />}
+          label="Lotes Vencidos"
+          value={summary?.expired_lots_count ?? 0}
+          active={activeCardFilter === "expired"}
           onClick={() => handleSelectCardFilter("expired")}
-          className={`flex min-h-24 flex-col justify-between rounded-xl border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 ${
-            activeCardFilter === "expired"
-              ? "border-red-600 bg-red-50 shadow-md"
-              : "border-red-200 bg-white hover:border-red-400 hover:bg-red-50/60"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-bold uppercase tracking-wide text-red-800">
-              Lotes Vencidos
-            </span>
-            <AlertOctagon className="h-6 w-6 text-red-700" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-extrabold text-red-900">
-            {summary?.expired_lots_count ?? 0}
-          </p>
-        </button>
-
-        <button
-          type="button"
+        />
+        <StatCard
+          tone="amber"
+          icon={<Clock className="h-5 w-5" aria-hidden="true" />}
+          label="Vencendo em 30 dias"
+          value={summary?.expiring_30d_count ?? 0}
+          active={activeCardFilter === "expiring"}
           onClick={() => handleSelectCardFilter("expiring")}
-          className={`flex min-h-24 flex-col justify-between rounded-xl border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
-            activeCardFilter === "expiring"
-              ? "border-amber-600 bg-amber-50 shadow-md"
-              : "border-amber-200 bg-white hover:border-amber-400 hover:bg-amber-50/60"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-bold uppercase tracking-wide text-amber-900">
-              Vencendo em 30 dias
-            </span>
-            <Clock className="h-6 w-6 text-amber-700" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-extrabold text-amber-950">
-            {summary?.expiring_30d_count ?? 0}
-          </p>
-        </button>
-
-        <button
-          type="button"
+        />
+        <StatCard
+          tone="amber"
+          icon={<AlertTriangle className="h-5 w-5" aria-hidden="true" />}
+          label="Abaixo do Mínimo"
+          value={summary?.below_minimum_count ?? 0}
+          active={activeCardFilter === "below_min"}
           onClick={() => handleSelectCardFilter("below_min")}
-          className={`flex min-h-24 flex-col justify-between rounded-xl border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600 ${
-            activeCardFilter === "below_min"
-              ? "border-orange-600 bg-orange-50 shadow-md"
-              : "border-orange-200 bg-white hover:border-orange-400 hover:bg-orange-50/60"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-bold uppercase tracking-wide text-orange-900">
-              Abaixo do Mínimo
-            </span>
-            <AlertTriangle className="h-6 w-6 text-orange-700" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-extrabold text-orange-950">
-            {summary?.below_minimum_count ?? 0}
-          </p>
-        </button>
-
-        <button
-          type="button"
+        />
+        <StatCard
+          tone="teal"
+          icon={<Boxes className="h-5 w-5" aria-hidden="true" />}
+          label="Itens no Estoque"
+          value={summary?.total_items ?? 0}
+          active={activeCardFilter === "all" && !onlyAlerts}
           onClick={() => handleSelectCardFilter("all")}
-          className={`flex min-h-24 flex-col justify-between rounded-xl border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-            activeCardFilter === "all" && !onlyAlerts
-              ? "border-teal-700 bg-teal-50 shadow-md"
-              : "border-teal-200 bg-white hover:border-teal-400 hover:bg-teal-50/60"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-bold uppercase tracking-wide text-teal-900">
-              Itens no Estoque
-            </span>
-            <Boxes className="h-6 w-6 text-teal-700" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-extrabold text-teal-950">
-            {summary?.total_items ?? 0}
-          </p>
-        </button>
+        />
       </div>
 
       {/* Barra de ações */}
@@ -724,7 +705,7 @@ export function StockPage() {
           {canExportCsv && (
             <a
               href={exportUrl}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border-2 border-emerald-700 bg-white px-5 py-2.5 text-base font-semibold text-emerald-900 transition-colors hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border-2 border-emerald-700 bg-white px-5 py-2.5 text-base font-semibold text-emerald-900 transition-[transform,background-color] duration-150 hover:bg-emerald-50 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
             >
               <Download className="h-5 w-5" aria-hidden="true" />
               <span>Baixar Planilha (Excel / CSV)</span>
@@ -833,25 +814,52 @@ export function StockPage() {
       {/* Tabela de Estoque */}
       <Card className="p-0 overflow-hidden">
         {isLoading ? (
-          <p className="py-10 text-center text-base font-medium text-slate-600">
-            Carregando itens do estoque...
-          </p>
+          <div className="space-y-3 p-6" aria-label="Carregando itens do estoque">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </div>
         ) : visibleItems.length === 0 ? (
-          <div className="p-8 text-center space-y-3">
-            <p className="text-lg font-bold text-slate-800">
-              Nenhum item encontrado no estoque.
-            </p>
-            <p className="text-base text-slate-600">
-              {canManageStock
-                ? 'Clique em "+ Cadastrar Item" acima para adicionar o primeiro produto ao controle de estoque.'
-                : "Ajuste os filtros ou aguarde o setor de compras cadastrar os itens no estoque."}
-            </p>
+          <div className="p-6">
+            <EmptyState
+              icon={<Boxes className="h-6 w-6" aria-hidden="true" />}
+              title={
+                hasActiveFilters
+                  ? "Nenhum item encontrado com esses filtros"
+                  : "Nenhum item cadastrado no estoque"
+              }
+              description={
+                hasActiveFilters
+                  ? "Limpe os filtros ativos para visualizar todos os itens disponíveis."
+                  : canManageStock
+                    ? 'Clique em "+ Cadastrar Item" para adicionar o primeiro produto ao controle de estoque.'
+                    : "Aguarde o setor de compras cadastrar os itens no estoque."
+              }
+              action={
+                hasActiveFilters ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleClearStockFilters}
+                  >
+                    Limpar filtros
+                  </Button>
+                ) : canManageStock ? (
+                  <Button type="button" onClick={openCreateItemModal}>
+                    <Plus className="h-5 w-5" aria-hidden="true" />
+                    <span>+ Cadastrar Item</span>
+                  </Button>
+                ) : undefined
+              }
+            />
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[780px] border-collapse text-left text-base">
               <thead>
-                <tr className="border-b-2 border-slate-200 bg-slate-50 text-sm font-bold uppercase tracking-wide text-slate-700">
+                <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
                   <th className="px-4 py-3.5">Item</th>
                   <th className="px-4 py-3.5">Categoria</th>
                   <th className="px-4 py-3.5">Saldo Utilizável</th>
@@ -860,17 +868,17 @@ export function StockPage() {
                   <th className="px-4 py-3.5 text-right">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-slate-200/80">
                 {visibleItems.map((item) => {
                   const usableQty = Number(item.usable_quantity);
                   const expiredQty = Number(item.expired_quantity);
                   return (
                     <tr
                       key={item.id}
-                      className="bg-white transition-colors hover:bg-slate-50"
+                      className="bg-white transition-colors duration-150 hover:bg-slate-50/80"
                     >
                       <td className="px-4 py-3.5 align-top">
-                        <p className="font-bold text-slate-900">{item.name}</p>
+                        <p className="font-bold text-[#0A1033]">{item.name}</p>
                         {item.is_below_minimum && (
                           <div className="mt-1">
                             <Badge tone="amber">Abaixo do mínimo</Badge>
@@ -880,26 +888,26 @@ export function StockPage() {
                       <td className="px-4 py-3.5 align-top text-slate-700">
                         {item.category_name}
                       </td>
-                      <td className="px-4 py-3.5 align-top">
-                        <p className="font-bold text-slate-900">
+                      <td className="px-4 py-3.5 align-top tabular-nums">
+                        <p className="font-bold text-[#0A1033] tabular-nums">
                           {formatQuantity(item.usable_quantity, item.default_unit)}
                         </p>
                         {expiredQty > 0 && (
                           <div className="mt-1">
-                            <Badge tone="red">
+                            <Badge tone="red" className="tabular-nums">
                               +{formatQuantity(expiredQty, item.default_unit)} vencido
                             </Badge>
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 align-top text-slate-700">
+                      <td className="px-4 py-3.5 align-top text-slate-700 tabular-nums">
                         {item.min_stock_quantity !== null ? (
                           formatQuantity(item.min_stock_quantity, item.default_unit)
                         ) : (
                           <span className="text-slate-400">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 align-top">
+                      <td className="px-4 py-3.5 align-top tabular-nums">
                         {renderExpiryBadge(item)}
                       </td>
                       <td className="px-4 py-3.5 align-top">
@@ -957,18 +965,18 @@ export function StockPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="stock-item-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
           onClick={(e) => {
             if (e.target === e.currentTarget && !isSavingItem) {
               setShowItemModal(false);
             }
           }}
         >
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
             <div className="mb-5 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <h2
                 id="stock-item-modal-title"
-                className="text-xl font-bold text-slate-900"
+                className="font-display text-xl font-bold text-[#0A1033]"
               >
                 {editingItem ? "Editar Item do Estoque" : "Cadastrar Novo Item no Estoque"}
               </h2>
@@ -1104,18 +1112,18 @@ export function StockPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="stock-entry-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
           onClick={(e) => {
             if (e.target === e.currentTarget && !isSavingEntry) {
               setShowEntryModal(false);
             }
           }}
         >
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
             <div className="mb-5 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <h2
                 id="stock-entry-modal-title"
-                className="text-xl font-bold text-slate-900"
+                className="font-display text-xl font-bold text-[#0A1033]"
               >
                 Dar Entrada de Lote no Estoque
               </h2>
@@ -1250,18 +1258,18 @@ export function StockPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="stock-withdraw-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
           onClick={(e) => {
             if (e.target === e.currentTarget && !isWithdrawing) {
               setShowWithdrawModal(false);
             }
           }}
         >
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
             <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <h2
                 id="stock-withdraw-modal-title"
-                className="text-xl font-bold text-slate-900"
+                className="font-display text-xl font-bold text-[#0A1033]"
               >
                 Registrar Retirada do Estoque (FEFO)
               </h2>
@@ -1389,19 +1397,19 @@ export function StockPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="stock-detail-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
           onClick={(e) => {
             if (e.target === e.currentTarget && !isSubmittingLoss && !isSubmittingAdjust) {
               setDetailItemId(null);
             }
           }}
         >
-          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-4">
+          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white vianney-shadow-modal vianney-modal-in">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-6 py-4">
               <div>
                 <h2
                   id="stock-detail-modal-title"
-                  className="text-xl font-bold text-slate-900"
+                  className="font-display text-xl font-bold text-[#0A1033]"
                 >
                   {detailData ? detailData.name : "Detalhes do Item"}
                 </h2>
@@ -1461,9 +1469,12 @@ export function StockPage() {
 
             <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
               {isLoadingDetail && (
-                <p className="py-8 text-center text-base font-medium text-slate-600">
-                  Carregando lotes e movimentações...
-                </p>
+                <div className="space-y-3 py-2" aria-label="Carregando lotes e movimentações">
+                  <Skeleton className="h-7 w-56" />
+                  <Skeleton className="h-24 w-full" />
+                  <Skeleton className="h-7 w-56" />
+                  <Skeleton className="h-24 w-full" />
+                </div>
               )}
 
               {detailError && (
@@ -1625,10 +1636,10 @@ export function StockPage() {
                                         : "bg-white"
                                   }
                                 >
-                                  <td className="px-3.5 py-3 font-mono font-bold text-slate-800">
+                                  <td className="px-3.5 py-3 font-mono font-bold text-[#0A1033] tabular-nums">
                                     #{lot.id}
                                   </td>
-                                  <td className="px-3.5 py-3">
+                                  <td className="px-3.5 py-3 tabular-nums">
                                     {lot.expiry_date ? (
                                       <Badge
                                         tone={
@@ -1640,6 +1651,7 @@ export function StockPage() {
                                                 ? "amber"
                                                 : "green"
                                         }
+                                        className="tabular-nums"
                                       >
                                         {formatDateOnlyBR(lot.expiry_date)}
                                         {currentQty > 0 && isExpired ? " (Vencido)" : ""}
@@ -1648,12 +1660,12 @@ export function StockPage() {
                                       <span className="text-slate-600">Sem validade</span>
                                     )}
                                   </td>
-                                  <td className="px-3.5 py-3 font-bold text-slate-900">
+                                  <td className="px-3.5 py-3 font-bold text-[#0A1033] tabular-nums">
                                     {formatQuantity(
                                       lot.current_quantity,
                                       detailData.default_unit,
                                     )}
-                                    <span className="ml-1 text-xs font-normal text-slate-500">
+                                    <span className="ml-1 text-xs font-normal text-slate-500 tabular-nums">
                                       / inicial:{" "}
                                       {formatQuantity(
                                         lot.initial_quantity,
@@ -1749,7 +1761,7 @@ export function StockPage() {
                           <tbody className="divide-y divide-slate-200">
                             {detailData.movements.map((mov) => (
                               <tr key={mov.id} className="bg-white">
-                                <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700">
+                                <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700 tabular-nums">
                                   {formatDateTimeBR(mov.created_at)}
                                 </td>
                                 <td className="px-3.5 py-2.5">
@@ -1763,10 +1775,10 @@ export function StockPage() {
                                       mov.movement_type}
                                   </Badge>
                                 </td>
-                                <td className="px-3.5 py-2.5 font-bold text-slate-900">
+                                <td className="px-3.5 py-2.5 font-bold text-[#0A1033] tabular-nums">
                                   {formatQuantity(mov.quantity, detailData.default_unit)}
                                 </td>
-                                <td className="px-3.5 py-2.5 font-mono text-slate-600">
+                                <td className="px-3.5 py-2.5 font-mono text-slate-600 tabular-nums">
                                   {mov.lot_id ? `#${mov.lot_id}` : "—"}
                                 </td>
                                 <td className="px-3.5 py-2.5 text-slate-700">

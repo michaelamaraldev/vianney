@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -373,6 +374,10 @@ export function NewRequestPage() {
       }
 
       if (mode === "finish") {
+        toast.success(`Pedido #${created.id} (${created.item_name}) enviado com sucesso!`);
+        if (uploadWarning) {
+          toast.error(uploadWarning);
+        }
         navigate("/meus-pedidos", {
           state: {
             createdRequest: {
@@ -402,13 +407,20 @@ export function NewRequestPage() {
         itemName: created.item_name,
         warning: uploadWarning,
       });
+      toast.success(
+        `Pedido #${created.id} (${created.item_name}) enviado! Pode preencher o próximo item.`,
+      );
+      if (uploadWarning) {
+        toast.error(uploadWarning);
+      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      setFormError(
+      const errMsg =
         err instanceof ApiError
           ? err.message
-          : "Não foi possível enviar o pedido. Tente novamente.",
-      );
+          : "Não foi possível enviar o pedido. Tente novamente.";
+      setFormError(errMsg);
+      toast.error(errMsg);
     } finally {
       setSubmittingMode(null);
     }
@@ -456,17 +468,17 @@ export function NewRequestPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6 vianney-fade-up">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <Link
             to="/meus-pedidos"
-            className="mb-2 inline-flex items-center gap-1.5 text-base font-semibold text-teal-800 hover:text-teal-950"
+            className="mb-2 inline-flex items-center gap-1.5 text-base font-semibold text-[#147E89] transition-colors duration-150 hover:text-[#0F6872]"
           >
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             <span>Voltar para Meus Pedidos</span>
           </Link>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl font-bold text-[#0A1033]">
             Fazer Novo Pedido de Compra
           </h1>
           <p className="mt-1 text-base text-slate-600">
@@ -571,7 +583,7 @@ export function NewRequestPage() {
 
           {/* 1b. Seletor opcional de item cadastrado no estoque */}
           {enableStock && stockItems.length > 0 && (
-            <div className="space-y-2 rounded-xl border border-teal-200 bg-teal-50/50 p-4">
+            <div className="space-y-2 rounded-xl border border-[#1EA7B4]/35 bg-[#EBF7F8]/60 p-4">
               <Label htmlFor="catalog-item-id">
                 Escolher item já cadastrado no estoque (opcional)
               </Label>
@@ -716,12 +728,12 @@ export function NewRequestPage() {
           </div>
 
           {/* 7. Bloco Orcamento */}
-          <div className="space-y-4 rounded-xl border-2 border-slate-200 bg-slate-50 p-5">
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/80 p-5">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2 className="font-display text-lg font-bold text-[#0A1033]">
                 Orçamento e Anexo
               </h2>
-              <p className="mt-0.5 text-sm text-slate-700">
+              <p className="mt-0.5 text-sm text-slate-600">
                 {quoteRequirementHint(quoteMode)}
               </p>
             </div>
@@ -826,10 +838,10 @@ export function NewRequestPage() {
                 onClick={() => setUrgency("NORMAL")}
                 disabled={submittingMode !== null}
                 aria-pressed={urgency === "NORMAL"}
-                className={`min-h-14 rounded-xl border-2 px-4 py-3 text-left transition-colors ${
+                className={`min-h-14 rounded-xl border-2 px-4 py-3 text-left transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.985] ${
                   urgency === "NORMAL"
-                    ? "border-teal-700 bg-teal-50 text-teal-950"
-                    : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                    ? "border-[#147E89] bg-[#EBF7F8] text-[#0A1033]"
+                    : "border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50"
                 }`}
               >
                 <p className="text-base font-bold">Normal (padrão)</p>
@@ -843,10 +855,10 @@ export function NewRequestPage() {
                 onClick={() => setUrgency("URGENTE")}
                 disabled={submittingMode !== null}
                 aria-pressed={urgency === "URGENTE"}
-                className={`min-h-14 rounded-xl border-2 px-4 py-3 text-left transition-colors ${
+                className={`min-h-14 rounded-xl border-2 px-4 py-3 text-left transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.985] ${
                   urgency === "URGENTE"
                     ? "border-red-600 bg-red-50 text-red-950"
-                    : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                    : "border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50"
                 }`}
               >
                 <p className="flex items-center gap-1.5 text-base font-bold">
@@ -860,7 +872,7 @@ export function NewRequestPage() {
             </div>
 
             {urgency === "URGENTE" && (
-              <div className="rounded-xl border-2 border-red-200 bg-red-50/70 p-4">
+              <div className="rounded-xl border border-red-200 bg-red-50/70 p-4">
                 <Label htmlFor="urgency-reason" required>
                   Explique brevemente por que este pedido é urgente
                 </Label>
@@ -874,7 +886,7 @@ export function NewRequestPage() {
                   required
                 />
                 <p
-                  className={`mt-1 text-sm font-semibold ${
+                  className={`mt-1 text-sm font-semibold tabular-nums ${
                     urgencyReasonLength >= 10
                       ? "text-emerald-800"
                       : "text-red-800"

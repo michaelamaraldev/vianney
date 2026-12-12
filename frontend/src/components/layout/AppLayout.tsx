@@ -7,7 +7,6 @@ import {
   FileSpreadsheet,
   FolderKanban,
   LogOut,
-  PackageCheck,
   Settings,
   ShoppingCart,
   UserCircle2,
@@ -165,30 +164,44 @@ export function AppLayout() {
   ].filter((item) => item.visible);
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Barra superior anti-erro para computadores compartilhados */}
-      <header className="border-b-2 border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white">
-              <PackageCheck className="h-6 w-6" aria-hidden="true" />
+    <div className="flex min-h-screen flex-col bg-[#F7FAFB]">
+      {/* Faixa superior de acento de 3px em degradê institucional */}
+      <div
+        className="h-[3px] w-full bg-gradient-to-r from-[#1EA7B4] via-[#147E89] to-[#0A1033]"
+        aria-hidden="true"
+      />
+
+      {/* Cabeçalho institucional e anti-erro para computadores compartilhados */}
+      <header className="border-b border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(10,16,51,0.03)]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#1EA7B4]/20 bg-[#F7FAFB] p-1.5 shadow-[0_1px_2px_rgba(10,16,51,0.05)]">
+              <img
+                src="/vianney-logo.png"
+                alt="Associação de Assistência Social São João Vianney"
+                className="h-full w-full object-contain"
+              />
             </div>
             <div>
-              <p className="text-lg font-bold leading-tight text-slate-900">
+              <p className="font-display text-lg font-bold leading-tight text-[#0A1033]">
                 Pedidos de Compra
               </p>
               <p className="text-sm font-medium text-slate-600">
-                {settings?.organization_name ?? "Associação de Assistência Social"}
+                {settings?.organization_name ??
+                  "Associação de Assistência Social São João Vianney"}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 sm:px-4">
-            <UserCircle2 className="h-7 w-7 shrink-0 text-teal-700" aria-hidden="true" />
-            <div className="mr-2">
-              <p className="text-sm text-slate-600">Você está conectado como:</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-base font-bold text-slate-900">
+          {/* Cápsula de usuário para PC compartilhado */}
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200/90 bg-[#F7FAFB] px-3.5 py-2.5 sm:px-4">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EBF7F8] text-[#147E89]">
+              <UserCircle2 className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <div className="mr-1">
+              <p className="text-xs font-medium text-slate-500">Conectado como:</p>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span className="font-display text-base font-bold text-[#0A1033]">
                   {user.full_name}
                 </span>
                 {user.department && settings?.enable_departments && (
@@ -206,20 +219,20 @@ export function AppLayout() {
               type="button"
               variant="outline"
               onClick={() => void logout()}
-              className="border-slate-400 px-4 py-2 text-sm font-bold"
+              className="border-slate-300 bg-white px-4 text-sm font-bold text-[#0A1033] hover:border-[#0A1033]/40 hover:bg-slate-50"
             >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <LogOut className="h-4 w-4 text-[#147E89]" aria-hidden="true" />
               <span>Sair / Trocar Pessoa</span>
             </Button>
           </div>
         </div>
 
-        {/* Abas de navegacao grandes e claras */}
+        {/* Navegação de abas limpa e responsiva */}
         <nav
           aria-label="Navegação principal"
           className="mx-auto max-w-6xl overflow-x-auto px-4 pt-1 sm:px-6"
         >
-          <ul className="flex min-w-max gap-1.5 sm:flex-wrap sm:gap-2">
+          <ul className="flex min-w-max gap-1 sm:flex-wrap sm:gap-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -228,10 +241,10 @@ export function AppLayout() {
                     to={item.to}
                     className={({ isActive }) =>
                       cn(
-                        "inline-flex min-h-12 items-center gap-2 whitespace-nowrap border-b-4 px-3.5 py-2.5 text-base font-semibold transition-colors sm:px-4",
+                        "inline-flex min-h-12 items-center gap-2 whitespace-nowrap border-b-[3px] px-3.5 py-2.5 text-base font-semibold transition-[color,background-color,border-color] duration-150 sm:px-4",
                         isActive
-                          ? "border-teal-700 bg-teal-50/70 text-teal-900"
-                          : "border-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900",
+                          ? "border-[#147E89] bg-[#EBF7F8]/65 text-[#0F6872]"
+                          : "border-transparent text-slate-600 hover:bg-slate-100/80 hover:text-[#0A1033]",
                       )
                     }
                   >
@@ -242,7 +255,7 @@ export function AppLayout() {
                         title={`${item.badgeCount} alerta(s) / pendente(s)`}
                         aria-label={`${item.badgeCount} alertas ou pendentes`}
                         className={cn(
-                          "inline-flex min-w-6 items-center justify-center rounded-full border px-2 py-0.5 text-xs font-bold leading-none",
+                          "inline-flex min-w-6 items-center justify-center rounded-full border px-2 py-0.5 text-xs font-bold leading-none tabular-nums",
                           item.badgeTone === "red"
                             ? "border-red-300 bg-red-100 text-red-900"
                             : "border-amber-300 bg-amber-100 text-amber-950",
@@ -259,9 +272,15 @@ export function AppLayout() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
+
+      <footer className="border-t border-slate-200/80 bg-white/80 py-4">
+        <div className="mx-auto max-w-6xl px-4 text-center text-sm text-slate-500 sm:px-6">
+          Associação de Assistência Social São João Vianney · Desde 1957 · Campinas - SP
+        </div>
+      </footer>
     </div>
   );
 }

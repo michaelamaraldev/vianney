@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -9,6 +10,7 @@ import {
   PackageCheck,
   PlusCircle,
   Search,
+  ShoppingBag,
   X,
 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
@@ -30,9 +32,11 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Input,
   Label,
   Select,
+  Skeleton,
 } from "../components/ui/primitives";
 import { RequestDetailModal } from "../components/requests/RequestDetailModal";
 
@@ -158,19 +162,17 @@ export function MyRequestsPage() {
     setActionMessage(null);
     try {
       await api.confirmReceipt(req.id);
-      setActionMessage({
-        tone: "success",
-        text: `Recebimento do Pedido #${req.id} (${req.item_name}) confirmado com sucesso!`,
-      });
+      const msg = `Recebimento do Pedido #${req.id} (${req.item_name}) confirmado com sucesso!`;
+      setActionMessage({ tone: "success", text: msg });
+      toast.success(msg);
       await loadData();
     } catch (err) {
-      setActionMessage({
-        tone: "error",
-        text:
-          err instanceof ApiError
-            ? err.message
-            : "Não foi possível confirmar o recebimento deste pedido.",
-      });
+      const errMsg =
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível confirmar o recebimento deste pedido.";
+      setActionMessage({ tone: "error", text: errMsg });
+      toast.error(errMsg);
     } finally {
       setConfirmingId(null);
     }
@@ -182,11 +184,11 @@ export function MyRequestsPage() {
   const hasActiveFilters = Boolean(statusFilter || appliedQuery);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 vianney-fade-up">
       {/* Cabecalho */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl font-bold text-[#0A1033]">
             Meus Pedidos de Compra
           </h1>
           <p className="mt-1 text-base text-slate-600">
@@ -282,17 +284,22 @@ export function MyRequestsPage() {
                 className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-white px-4 py-3"
               >
                 <div>
-                  <p className="text-base font-bold text-slate-900">
-                    Pedido #{req.id} — {req.item_name}{" "}
-                    <span className="font-semibold text-slate-600">
+                  <p className="text-base font-bold text-[#0A1033]">
+                    <span className="tabular-nums">Pedido #{req.id}</span> — {req.item_name}{" "}
+                    <span className="font-semibold text-slate-600 tabular-nums">
                       ({formatQuantity(req.quantity, req.unit)})
                     </span>
                   </p>
                   <p className="text-sm text-slate-600">
                     Categoria: {req.category.name}
-                    {req.delivered_at
-                      ? ` • Entregue em ${formatDateBR(req.delivered_at)}`
-                      : ""}
+                    {req.delivered_at ? (
+                      <span className="tabular-nums">
+                        {" "}
+                        • Entregue em {formatDateBR(req.delivered_at)}
+                      </span>
+                    ) : (
+                      ""
+                    )}
                   </p>
                 </div>
 
@@ -385,47 +392,54 @@ export function MyRequestsPage() {
       {/* Tabela de pedidos */}
       <Card className="overflow-hidden p-0">
         {isLoading ? (
-          <div className="p-8 text-center text-base font-medium text-slate-600">
-            Carregando seus pedidos...
+          <div className="space-y-3 p-6" aria-label="Carregando pedidos">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
           </div>
         ) : items.length === 0 ? (
-          <div className="p-10 text-center">
-            <p className="text-lg font-bold text-slate-900">
-              {hasActiveFilters
-                ? "Nenhum pedido encontrado com esses filtros."
-                : "Você ainda não fez nenhum pedido de compra."}
-            </p>
-            <p className="mt-1 text-base text-slate-600">
-              {hasActiveFilters
-                ? "Tente limpar os filtros ou buscar por outra palavra."
-                : "Clique no botão abaixo para registrar seu primeiro pedido."}
-            </p>
-            <div className="mt-5 flex justify-center gap-3">
-              {hasActiveFilters ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleClearFilters}
-                >
-                  Limpar filtros
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  onClick={() => navigate("/pedidos/novo")}
-                >
-                  <PlusCircle className="h-5 w-5" aria-hidden="true" />
-                  <span>+ Fazer Novo Pedido de Compra</span>
-                </Button>
-              )}
-            </div>
+          <div className="p-6">
+            <EmptyState
+              icon={<ShoppingBag className="h-6 w-6" aria-hidden="true" />}
+              title={
+                hasActiveFilters
+                  ? "Nenhum pedido encontrado com esses filtros"
+                  : "Você ainda não fez nenhum pedido de compra"
+              }
+              description={
+                hasActiveFilters
+                  ? "Tente limpar os filtros ou buscar por outra palavra para visualizar seus pedidos."
+                  : "Clique no botão abaixo para registrar seu primeiro pedido de compra."
+              }
+              action={
+                hasActiveFilters ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleClearFilters}
+                  >
+                    Limpar filtros
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    onClick={() => navigate("/pedidos/novo")}
+                  >
+                    <PlusCircle className="h-5 w-5" aria-hidden="true" />
+                    <span>+ Fazer Novo Pedido</span>
+                  </Button>
+                )
+              }
+            />
           </div>
         ) : (
           <>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b-2 border-slate-200 bg-slate-50 text-sm font-bold text-slate-700">
+                  <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
                     <th className="px-4 py-3.5">Nº</th>
                     <th className="px-4 py-3.5">Data</th>
                     <th className="px-4 py-3.5">Item e Quantidade</th>
@@ -435,7 +449,7 @@ export function MyRequestsPage() {
                     <th className="px-4 py-3.5 text-right">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 text-base">
+                <tbody className="divide-y divide-slate-200/80 text-base">
                   {items.map((req) => {
                     const canConfirm =
                       req.status === "COMPRADO" ||
@@ -444,34 +458,34 @@ export function MyRequestsPage() {
                     return (
                       <tr
                         key={req.id}
-                        className="transition-colors hover:bg-slate-50/80"
+                        className="transition-colors duration-150 hover:bg-slate-50/80"
                       >
-                        <td className="whitespace-nowrap px-4 py-4 font-bold text-slate-900">
+                        <td className="whitespace-nowrap px-4 py-4 font-bold text-[#0A1033] tabular-nums">
                           #{req.id}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 text-slate-700">
+                        <td className="whitespace-nowrap px-4 py-4 text-slate-700 tabular-nums">
                           {formatDateBR(req.created_at)}
                         </td>
                         <td className="px-4 py-4">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-slate-900">
+                            <span className="font-bold text-[#0A1033]">
                               {req.item_name}
                             </span>
                             {req.urgency === "URGENTE" && (
                               <Badge tone="red">URGENTE</Badge>
                             )}
                           </div>
-                          <p className="mt-0.5 text-sm font-medium text-slate-600">
+                          <p className="mt-0.5 text-sm font-medium text-slate-600 tabular-nums">
                             Quantidade: {formatQuantity(req.quantity, req.unit)}
                           </p>
                         </td>
                         <td className="px-4 py-4 text-slate-800">
                           {req.category.name}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4">
+                        <td className="whitespace-nowrap px-4 py-4 tabular-nums">
                           {req.paid_total_brl !== null ? (
                             <div>
-                              <p className="font-bold text-emerald-800">
+                              <p className="font-bold text-emerald-800 tabular-nums">
                                 {formatCurrencyBRL(req.paid_total_brl)}
                               </p>
                               <p className="text-xs text-slate-600">
@@ -480,7 +494,7 @@ export function MyRequestsPage() {
                             </div>
                           ) : (
                             <div>
-                              <p className="font-semibold text-slate-900">
+                              <p className="font-semibold text-[#0A1033] tabular-nums">
                                 {formatCurrencyBRL(req.estimated_total_brl)}
                               </p>
                               {req.estimated_total_brl !== null && (
@@ -546,8 +560,8 @@ export function MyRequestsPage() {
             </div>
 
             {/* Paginacao simples */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50 px-5 py-4">
-              <p className="text-base font-medium text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50/80 px-5 py-4">
+              <p className="text-base font-medium text-slate-700 tabular-nums">
                 Página <strong>{page}</strong> de <strong>{totalPages}</strong>{" "}
                 •{" "}
                 {totalCount === 1

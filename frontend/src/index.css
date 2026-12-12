@@ -1,20 +1,189 @@
 @import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/inter";
+
+:root {
+  /* Paleta Institucional — Associação São João Vianney */
+  --vianney-canvas: #F7FAFB;
+  --vianney-surface: #FFFFFF;
+  --vianney-navy: #0A1033;
+  --vianney-navy-hover: #141D4D;
+  --vianney-teal: #1EA7B4;
+  --vianney-teal-action: #147E89;
+  --vianney-teal-action-hover: #0F6872;
+  --vianney-teal-soft: #EBF7F8;
+  --vianney-border: #E2E8F0;
+
+  /* Sombras sutis de elevação */
+  --shadow-card:
+    0 1px 2px rgba(10, 16, 51, 0.04),
+    0 4px 12px -2px rgba(10, 16, 51, 0.05);
+  --shadow-card-hover:
+    0 2px 4px rgba(10, 16, 51, 0.05),
+    0 10px 24px -6px rgba(10, 16, 51, 0.09);
+  --shadow-modal:
+    0 4px 12px rgba(10, 16, 51, 0.08),
+    0 24px 48px -12px rgba(10, 16, 51, 0.22);
+
+  /* Curvas de movimento */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
 
 @layer base {
   html {
     font-size: 16px;
-    font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    font-family:
+      "Inter Variable",
+      "Inter",
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      Roboto,
+      sans-serif;
+    text-rendering: optimizeLegibility;
   }
 
   body {
     min-height: 100vh;
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: var(--vianney-canvas);
+    color: var(--vianney-navy);
     line-height: 1.5;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family:
+      "Plus Jakarta Sans Variable",
+      "Plus Jakarta Sans",
+      "Inter Variable",
+      system-ui,
+      sans-serif;
+    letter-spacing: -0.015em;
   }
 
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* Tipografia e utilitários numéricos */
+.font-display {
+  font-family:
+    "Plus Jakarta Sans Variable",
+    "Plus Jakarta Sans",
+    "Inter Variable",
+    system-ui,
+    sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sombras semânticas */
+.vianney-shadow-card {
+  box-shadow: var(--shadow-card);
+}
+
+.vianney-shadow-modal {
+  box-shadow: var(--shadow-modal);
+}
+
+/* Animações GPU-only (transform + opacity apenas; nunca scale(0)) */
+@keyframes vianney-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vianney-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes vianney-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vianney-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.vianney-fade-up {
+  animation: vianney-fade-up 220ms var(--ease-out) both;
+}
+
+.vianney-modal-in {
+  animation: vianney-modal-in 210ms var(--ease-out) both;
+}
+
+.vianney-backdrop-in {
+  animation: vianney-backdrop-in 180ms var(--ease-out) both;
+}
+
+.vianney-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.vianney-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  animation: vianney-shimmer 1.4s linear infinite;
+}
+
+/* Acessibilidade: respeitar preferência de movimento reduzido */
+@media (prefers-reduced-motion: reduce) {
+  .vianney-fade-up,
+  .vianney-modal-in,
+  .vianney-backdrop-in,
+  .vianney-shimmer::after {
+    animation: none !important;
+  }
+
+  .vianney-shimmer::after {
+    display: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }

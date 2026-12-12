@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import {
   Building2,
   Check,
@@ -30,9 +31,11 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Input,
   Label,
   Select,
+  Skeleton,
   Textarea,
 } from "../components/ui/primitives";
 
@@ -251,6 +254,7 @@ export function AdminPage() {
     try {
       await navigator.clipboard.writeText(password);
       setCopiedPassword(true);
+      toast.success("Senha temporária copiada!");
       window.setTimeout(() => setCopiedPassword(false), 3000);
     } catch {
       // Fallback simples caso navegador restrinja clipboard
@@ -263,6 +267,7 @@ export function AdminPage() {
       document.execCommand("copy");
       document.body.removeChild(textarea);
       setCopiedPassword(true);
+      toast.success("Senha temporária copiada!");
       window.setTimeout(() => setCopiedPassword(false), 3000);
     }
   }
@@ -320,11 +325,14 @@ export function AdminPage() {
         username: response.user.username,
         temporaryPassword: response.temporary_password,
       });
-      setSuccessMessage(`Usuário "${response.user.full_name}" cadastrado com sucesso.`);
+      const msg = `Usuário "${response.user.full_name}" cadastrado com sucesso.`;
+      setSuccessMessage(msg);
+      toast.success(msg);
     } catch (err) {
-      setUserFormError(
-        err instanceof ApiError ? err.message : "Não foi possível cadastrar o usuário.",
-      );
+      const errMsg =
+        err instanceof ApiError ? err.message : "Não foi possível cadastrar o usuário.";
+      setUserFormError(errMsg);
+      toast.error(errMsg);
     } finally {
       setIsSavingUser(false);
     }
@@ -366,14 +374,17 @@ export function AdminPage() {
 
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       setEditingUser(null);
-      setSuccessMessage(`Dados de "${updated.full_name}" atualizados.`);
+      const msg = `Dados de "${updated.full_name}" atualizados.`;
+      setSuccessMessage(msg);
+      toast.success(msg);
       if (updated.id === currentUser?.id) {
         await refreshSession();
       }
     } catch (err) {
-      setEditUserError(
-        err instanceof ApiError ? err.message : "Não foi possível salvar as alterações.",
-      );
+      const errMsg =
+        err instanceof ApiError ? err.message : "Não foi possível salvar as alterações.";
+      setEditUserError(errMsg);
+      toast.error(errMsg);
     } finally {
       setIsUpdatingUser(false);
     }
@@ -414,11 +425,14 @@ export function AdminPage() {
         username: result.username,
         temporaryPassword: result.temporary_password,
       });
-      setSuccessMessage(`Nova senha temporária gerada para "${result.full_name}".`);
+      const msg = `Nova senha temporária gerada para "${result.full_name}".`;
+      setSuccessMessage(msg);
+      toast.success(msg);
     } catch (err) {
-      setResetError(
-        err instanceof ApiError ? err.message : "Não foi possível redefinir a senha.",
-      );
+      const errMsg =
+        err instanceof ApiError ? err.message : "Não foi possível redefinir a senha.";
+      setResetError(errMsg);
+      toast.error(errMsg);
     } finally {
       setIsResettingPassword(false);
     }
@@ -472,7 +486,9 @@ export function AdminPage() {
             .map((c) => (c.id === updated.id ? updated : c))
             .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
         );
-        setSuccessMessage(`Categoria "${updated.name}" atualizada.`);
+        const msg = `Categoria "${updated.name}" atualizada.`;
+        setSuccessMessage(msg);
+        toast.success(msg);
       } else {
         const created = await api.adminCreateCategory({
           name: catName.trim(),
@@ -484,13 +500,16 @@ export function AdminPage() {
             (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
           ),
         );
-        setSuccessMessage(`Categoria "${created.name}" criada com sucesso.`);
+        const msg = `Categoria "${created.name}" criada com sucesso.`;
+        setSuccessMessage(msg);
+        toast.success(msg);
       }
       setShowCategoryModal(false);
     } catch (err) {
-      setCatError(
-        err instanceof ApiError ? err.message : "Não foi possível salvar a categoria.",
-      );
+      const errMsg =
+        err instanceof ApiError ? err.message : "Não foi possível salvar a categoria.";
+      setCatError(errMsg);
+      toast.error(errMsg);
     } finally {
       setIsSavingCategory(false);
     }
@@ -504,15 +523,16 @@ export function AdminPage() {
         is_active: !cat.is_active,
       });
       setCategories((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-      setSuccessMessage(
-        updated.is_active
-          ? `Categoria "${updated.name}" ativada.`
-          : `Categoria "${updated.name}" desativada.`,
-      );
+      const msg = updated.is_active
+        ? `Categoria "${updated.name}" ativada.`
+        : `Categoria "${updated.name}" desativada.`;
+      setSuccessMessage(msg);
+      toast.success(msg);
     } catch (err) {
-      setPageError(
-        err instanceof ApiError ? err.message : "Erro ao alterar situação da categoria.",
-      );
+      const errMsg =
+        err instanceof ApiError ? err.message : "Erro ao alterar situação da categoria.";
+      setPageError(errMsg);
+      toast.error(errMsg);
     } finally {
       setTogglingCategoryId(null);
     }
@@ -553,7 +573,9 @@ export function AdminPage() {
             .map((d) => (d.id === updated.id ? updated : d))
             .sort((a, b) => a.name.localeCompare(b.name)),
         );
-        setSuccessMessage(`Departamento "${updated.name}" atualizado.`);
+        const msg = `Departamento "${updated.name}" atualizado.`;
+        setSuccessMessage(msg);
+        toast.success(msg);
       } else {
         const created = await api.adminCreateDepartment({
           name: deptName.trim(),
@@ -561,13 +583,16 @@ export function AdminPage() {
         setDepartments((prev) =>
           [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
         );
-        setSuccessMessage(`Departamento "${created.name}" criado com sucesso.`);
+        const msg = `Departamento "${created.name}" criado com sucesso.`;
+        setSuccessMessage(msg);
+        toast.success(msg);
       }
       setShowDepartmentModal(false);
     } catch (err) {
-      setDeptError(
-        err instanceof ApiError ? err.message : "Não foi possível salvar o departamento.",
-      );
+      const errMsg =
+        err instanceof ApiError ? err.message : "Não foi possível salvar o departamento.";
+      setDeptError(errMsg);
+      toast.error(errMsg);
     } finally {
       setIsSavingDepartment(false);
     }
@@ -581,15 +606,16 @@ export function AdminPage() {
         is_active: !dept.is_active,
       });
       setDepartments((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
-      setSuccessMessage(
-        updated.is_active
-          ? `Departamento "${updated.name}" ativado.`
-          : `Departamento "${updated.name}" desativado.`,
-      );
+      const msg = updated.is_active
+        ? `Departamento "${updated.name}" ativado.`
+        : `Departamento "${updated.name}" desativado.`;
+      setSuccessMessage(msg);
+      toast.success(msg);
     } catch (err) {
-      setPageError(
-        err instanceof ApiError ? err.message : "Erro ao alterar situação do departamento.",
-      );
+      const errMsg =
+        err instanceof ApiError ? err.message : "Erro ao alterar situação do departamento.";
+      setPageError(errMsg);
+      toast.error(errMsg);
     } finally {
       setTogglingDepartmentId(null);
     }
@@ -630,15 +656,17 @@ export function AdminPage() {
       setAutoApproveLimit(String(updated.auto_approve_limit_brl ?? 0));
 
       await refreshSession();
-      setSuccessMessage(
-        "Configurações da associação salvas e aplicadas imediatamente em todo o sistema.",
-      );
+      const msg =
+        "Configurações da associação salvas e aplicadas imediatamente em todo o sistema.";
+      setSuccessMessage(msg);
+      toast.success(msg);
     } catch (err) {
-      setSettingsError(
+      const errMsg =
         err instanceof ApiError
           ? err.message
-          : "Não foi possível salvar as configurações.",
-      );
+          : "Não foi possível salvar as configurações.";
+      setSettingsError(errMsg);
+      toast.error(errMsg);
     } finally {
       setIsSavingSettings(false);
     }
@@ -658,11 +686,11 @@ export function AdminPage() {
   const departmentsEnabledInSystem = sessionSettings?.enable_departments ?? enableDepartments;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 vianney-fade-up">
       {/* Cabeçalho */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl font-bold text-[#0A1033]">
             {isAdmin ? "Administração do Sistema" : "Gerenciar Categorias de Produto"}
           </h1>
           <p className="mt-1 text-base text-slate-600">
@@ -725,24 +753,24 @@ export function AdminPage() {
                   setActiveTab(tab.id);
                   setSuccessMessage(null);
                 }}
-                className={`flex min-h-14 items-center justify-between gap-3 rounded-xl border-2 px-4 py-3 text-left text-base font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                className={`flex min-h-14 items-center justify-between gap-3 rounded-xl border-2 px-4 py-3 text-left text-base font-bold transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147E89] ${
                   isActive
-                    ? "border-teal-700 bg-teal-50 text-teal-950 shadow-sm"
+                    ? "border-[#147E89] bg-[#EBF7F8] text-[#0A1033] shadow-sm"
                     : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
                 }`}
               >
                 <span className="flex items-center gap-2.5">
                   <Icon
-                    className={`h-5 w-5 shrink-0 ${isActive ? "text-teal-700" : "text-slate-500"}`}
+                    className={`h-5 w-5 shrink-0 ${isActive ? "text-[#147E89]" : "text-slate-500"}`}
                     aria-hidden="true"
                   />
                   <span>{tab.label}</span>
                 </span>
                 {typeof tab.count === "number" && (
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-sm font-bold ${
+                    className={`rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums ${
                       isActive
-                        ? "bg-teal-700 text-white"
+                        ? "bg-[#147E89] text-white"
                         : "bg-slate-100 text-slate-700"
                     }`}
                   >
@@ -756,10 +784,12 @@ export function AdminPage() {
       )}
 
       {isLoading ? (
-        <Card>
-          <p className="py-8 text-center text-base font-medium text-slate-600">
-            Carregando dados administrativos...
-          </p>
+        <Card className="space-y-3" aria-label="Carregando dados administrativos">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
         </Card>
       ) : (
         <>
@@ -768,7 +798,7 @@ export function AdminPage() {
             <Card className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">Usuários e Senhas</h2>
+                  <h2 className="font-display text-xl font-bold text-[#0A1033]">Usuários e Senhas</h2>
                   <p className="mt-0.5 text-base text-slate-600">
                     Gerencie quem acessa o sistema, os papéis de cada pessoa e redefina senhas esquecidas na hora.
                   </p>
@@ -780,14 +810,22 @@ export function AdminPage() {
               </div>
 
               {users.length === 0 ? (
-                <p className="py-6 text-center text-base text-slate-600">
-                  Nenhum usuário cadastrado.
-                </p>
+                <EmptyState
+                  icon={<Users className="h-6 w-6" aria-hidden="true" />}
+                  title="Nenhum usuário cadastrado"
+                  description="Cadastre os colaboradores da associação para que possam criar e aprovar pedidos."
+                  action={
+                    <Button type="button" onClick={openCreateUserModal}>
+                      <Plus className="h-5 w-5" aria-hidden="true" />
+                      <span>+ Novo Usuário</span>
+                    </Button>
+                  }
+                />
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-base">
                     <thead>
-                      <tr className="border-b-2 border-slate-200 bg-slate-50 text-sm font-bold uppercase tracking-wide text-slate-700">
+                      <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
                         <th className="px-4 py-3">Nome</th>
                         <th className="px-4 py-3">Login</th>
                         <th className="px-4 py-3">Setor</th>
@@ -796,17 +834,21 @@ export function AdminPage() {
                         <th className="px-4 py-3 text-right">Ações</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200/80">
                       {users.map((u) => (
                         <tr
                           key={u.id}
-                          className={u.is_active ? "bg-white hover:bg-slate-50" : "bg-slate-50/70 text-slate-500"}
+                          className={
+                            u.is_active
+                              ? "bg-white transition-colors duration-150 hover:bg-slate-50/80"
+                              : "bg-slate-50/70 text-slate-500"
+                          }
                         >
                           <td className="px-4 py-3.5 align-top">
-                            <p className="font-bold text-slate-900">
+                            <p className="font-bold text-[#0A1033]">
                               {u.full_name}
                               {u.id === currentUser?.id && (
-                                <span className="ml-2 text-sm font-semibold text-teal-700">
+                                <span className="ml-2 text-sm font-semibold text-[#147E89]">
                                   (Você)
                                 </span>
                               )}
@@ -879,7 +921,7 @@ export function AdminPage() {
             <Card className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">Categorias de Produto</h2>
+                  <h2 className="font-display text-xl font-bold text-[#0A1033]">Categorias de Produto</h2>
                   <p className="mt-0.5 text-base text-slate-600">
                     Organize os tipos de compra disponíveis no formulário de novo pedido. Categorias desativadas preservam o histórico antigo.
                   </p>
@@ -891,31 +933,43 @@ export function AdminPage() {
               </div>
 
               {categories.length === 0 ? (
-                <p className="py-6 text-center text-base text-slate-600">
-                  Nenhuma categoria cadastrada.
-                </p>
+                <EmptyState
+                  icon={<FolderKanban className="h-6 w-6" aria-hidden="true" />}
+                  title="Nenhuma categoria cadastrada"
+                  description="Crie categorias como Alimentação, Limpeza ou Escritório para organizar os pedidos."
+                  action={
+                    <Button type="button" onClick={openCreateCategoryModal}>
+                      <Plus className="h-5 w-5" aria-hidden="true" />
+                      <span>+ Nova Categoria</span>
+                    </Button>
+                  }
+                />
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-base">
                     <thead>
-                      <tr className="border-b-2 border-slate-200 bg-slate-50 text-sm font-bold uppercase tracking-wide text-slate-700">
+                      <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
                         <th className="px-4 py-3">Ordem</th>
                         <th className="px-4 py-3">Nome e Descrição</th>
                         <th className="px-4 py-3">Situação</th>
                         <th className="px-4 py-3 text-right">Ações</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200/80">
                       {categories.map((cat) => (
                         <tr
                           key={cat.id}
-                          className={cat.is_active ? "bg-white hover:bg-slate-50" : "bg-slate-50/70 text-slate-500"}
+                          className={
+                            cat.is_active
+                              ? "bg-white transition-colors duration-150 hover:bg-slate-50/80"
+                              : "bg-slate-50/70 text-slate-500"
+                          }
                         >
-                          <td className="px-4 py-3.5 font-mono font-semibold text-slate-700">
+                          <td className="px-4 py-3.5 font-mono font-semibold text-slate-700 tabular-nums">
                             {cat.sort_order}
                           </td>
                           <td className="px-4 py-3.5">
-                            <p className="font-bold text-slate-900">{cat.name}</p>
+                            <p className="font-bold text-[#0A1033]">{cat.name}</p>
                             {cat.description && (
                               <p className="text-sm text-slate-600">{cat.description}</p>
                             )}
@@ -962,7 +1016,7 @@ export function AdminPage() {
             <Card className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">Departamentos / Setores</h2>
+                  <h2 className="font-display text-xl font-bold text-[#0A1033]">Departamentos / Setores</h2>
                   <p className="mt-0.5 text-base text-slate-600">
                     Cadastre os setores da associação (ex.: Secretaria, Cozinha, Pedagógico) para organizar pedidos e relatórios.
                   </p>
@@ -992,26 +1046,38 @@ export function AdminPage() {
               )}
 
               {departments.length === 0 ? (
-                <p className="py-6 text-center text-base text-slate-600">
-                  Nenhum departamento cadastrado.
-                </p>
+                <EmptyState
+                  icon={<Building2 className="h-6 w-6" aria-hidden="true" />}
+                  title="Nenhum departamento cadastrado"
+                  description="Adicione setores como Secretaria, Cozinha ou Pedagógico para filtrar pedidos e relatórios."
+                  action={
+                    <Button type="button" onClick={openCreateDepartmentModal}>
+                      <Plus className="h-5 w-5" aria-hidden="true" />
+                      <span>+ Novo Departamento</span>
+                    </Button>
+                  }
+                />
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-base">
                     <thead>
-                      <tr className="border-b-2 border-slate-200 bg-slate-50 text-sm font-bold uppercase tracking-wide text-slate-700">
+                      <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
                         <th className="px-4 py-3">Nome do Departamento</th>
                         <th className="px-4 py-3">Situação</th>
                         <th className="px-4 py-3 text-right">Ações</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200/80">
                       {departments.map((dept) => (
                         <tr
                           key={dept.id}
-                          className={dept.is_active ? "bg-white hover:bg-slate-50" : "bg-slate-50/70 text-slate-500"}
+                          className={
+                            dept.is_active
+                              ? "bg-white transition-colors duration-150 hover:bg-slate-50/80"
+                              : "bg-slate-50/70 text-slate-500"
+                          }
                         >
-                          <td className="px-4 py-3.5 font-bold text-slate-900">
+                          <td className="px-4 py-3.5 font-bold text-[#0A1033]">
                             {dept.name}
                           </td>
                           <td className="px-4 py-3.5">
@@ -1055,7 +1121,7 @@ export function AdminPage() {
           {activeTab === "settings" && (
             <Card className="space-y-6">
               <div className="border-b border-slate-200 pb-4">
-                <h2 className="text-xl font-bold text-slate-900">Configurações da Associação</h2>
+                <h2 className="font-display text-xl font-bold text-[#0A1033]">Configurações da Associação</h2>
                 <p className="mt-0.5 text-base text-slate-600">
                   Adapte o funcionamento do sistema à rotina da associação. As mudanças passam a valer na hora.
                 </p>
@@ -1214,11 +1280,11 @@ export function AdminPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-new-user-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
         >
-          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
             <div className="mb-5 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2 id="modal-new-user-title" className="text-xl font-bold text-slate-900">
+              <h2 id="modal-new-user-title" className="font-display text-xl font-bold text-[#0A1033]">
                 Cadastrar Novo Usuário
               </h2>
               <button
@@ -1378,12 +1444,12 @@ export function AdminPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-edit-user-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
         >
-          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
             <div className="mb-5 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <div>
-                <h2 id="modal-edit-user-title" className="text-xl font-bold text-slate-900">
+                <h2 id="modal-edit-user-title" className="font-display text-xl font-bold text-[#0A1033]">
                   Editar Usuário
                 </h2>
                 <p className="text-sm text-slate-600">
@@ -1535,11 +1601,11 @@ export function AdminPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-reset-pass-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
         >
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
             <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2 id="modal-reset-pass-title" className="text-xl font-bold text-slate-900">
+              <h2 id="modal-reset-pass-title" className="font-display text-xl font-bold text-[#0A1033]">
                 Redefinir Senha
               </h2>
               <button
@@ -1611,15 +1677,15 @@ export function AdminPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-temp-pass-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/60 p-4 backdrop-blur-[2px] vianney-backdrop-in"
         >
-          <div className="w-full max-w-lg rounded-2xl border-4 border-emerald-500 bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-lg rounded-2xl border-2 border-emerald-500 bg-white p-6 vianney-shadow-modal vianney-modal-in">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <Badge tone="green">Senha Temporária Pronta</Badge>
                 <h2
                   id="modal-temp-pass-title"
-                  className="mt-2 text-xl font-bold text-slate-900"
+                  className="mt-2 font-display text-xl font-bold text-[#0A1033]"
                 >
                   {tempPasswordModal.title}
                 </h2>
@@ -1694,11 +1760,11 @@ export function AdminPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-category-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
         >
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
             <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2 id="modal-category-title" className="text-xl font-bold text-slate-900">
+              <h2 id="modal-category-title" className="font-display text-xl font-bold text-[#0A1033]">
                 {editingCategory ? "Editar Categoria" : "Nova Categoria"}
               </h2>
               <button
@@ -1785,11 +1851,11 @@ export function AdminPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-dept-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
         >
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
             <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2 id="modal-dept-title" className="text-xl font-bold text-slate-900">
+              <h2 id="modal-dept-title" className="font-display text-xl font-bold text-[#0A1033]">
                 {editingDepartment ? "Editar Departamento" : "Novo Departamento"}
               </h2>
               <button
