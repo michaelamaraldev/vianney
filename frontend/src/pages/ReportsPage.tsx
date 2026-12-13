@@ -37,6 +37,7 @@ import {
   EmptyState,
   Input,
   Label,
+  PageTransition,
   Select,
   Skeleton,
   StatCard,
@@ -213,7 +214,7 @@ export function ReportsPage() {
   );
 
   return (
-    <div className="space-y-6 vianney-fade-up">
+    <PageTransition className="space-y-6">
       {/* Cabecalho com botao de exportacao Excel / CSV */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -450,7 +451,7 @@ export function ReportsPage() {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
+                  <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3.5">Nº</th>
                     <th className="px-4 py-3.5">Data</th>
                     <th className="px-4 py-3.5">Item e Quantidade</th>
@@ -470,17 +471,17 @@ export function ReportsPage() {
                         key={req.id}
                         className={
                           isUrgent
-                            ? "bg-red-50/40 transition-colors duration-150 hover:bg-red-50/70"
-                            : "transition-colors duration-150 hover:bg-slate-50/80"
+                            ? "bg-red-50/30 transition-colors duration-150 hover:bg-red-50/55"
+                            : "transition-colors duration-150 hover:bg-slate-50/90"
                         }
                       >
-                        <td className="whitespace-nowrap px-4 py-4 font-bold text-[#0A1033] tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-bold text-[#0A1033] tabular-nums">
                           #{req.id}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 text-slate-700 tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-slate-700 tabular-nums">
                           {formatDateBR(req.created_at)}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-[#0A1033]">
                               {req.item_name}
@@ -503,10 +504,10 @@ export function ReportsPage() {
                             )}
                           </p>
                         </td>
-                        <td className="px-4 py-4 text-slate-800">
+                        <td className="px-4 py-3.5 text-slate-800">
                           {req.category.name}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <p className="font-semibold text-[#0A1033]">
                             {req.requester.full_name}
                           </p>
@@ -516,7 +517,7 @@ export function ReportsPage() {
                             </p>
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3.5 tabular-nums">
                           {req.paid_total_brl !== null ? (
                             <div>
                               <p className="font-bold text-emerald-800 tabular-nums">
@@ -539,12 +540,12 @@ export function ReportsPage() {
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <Badge tone={STATUS_TONES[req.status]}>
                             {STATUS_LABELS[req.status]}
                           </Badge>
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex items-center justify-end">
                             <Button
                               type="button"
@@ -565,7 +566,7 @@ export function ReportsPage() {
             </div>
 
             {/* Paginacao */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50/80 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3.5">
               <p className="text-base font-medium text-slate-700 tabular-nums">
                 Página <strong>{page}</strong> de <strong>{totalPages}</strong>{" "}
                 •{" "}
@@ -608,6 +609,6 @@ export function ReportsPage() {
         }}
         onCopyRequest={handleCopyRequest}
       />
-    </div>
+    </PageTransition>
   );
 }

@@ -17,7 +17,6 @@ import {
   ShoppingCart,
   SlidersHorizontal,
   Trash2,
-  X,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { api, ApiError } from "../lib/api";
@@ -43,8 +42,11 @@ import {
   EmptyState,
   Input,
   Label,
+  ModalDialog,
+  PageTransition,
   Select,
   Skeleton,
+  SlideOverDrawer,
   StatCard,
   Textarea,
 } from "../components/ui/primitives";
@@ -218,32 +220,6 @@ export function StockPage() {
     setAdjustLot(null);
     void loadItemDetail(detailItemId);
   }, [detailItemId, loadItemDetail]);
-
-  // Fechar modais com tecla Escape
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      if (isSavingItem || isSavingEntry || isWithdrawing || isSubmittingLoss || isSubmittingAdjust) {
-        return;
-      }
-      if (showItemModal) setShowItemModal(false);
-      else if (showEntryModal) setShowEntryModal(false);
-      else if (showWithdrawModal) setShowWithdrawModal(false);
-      else if (detailItemId !== null) setDetailItemId(null);
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [
-    showItemModal,
-    showEntryModal,
-    showWithdrawModal,
-    detailItemId,
-    isSavingItem,
-    isSavingEntry,
-    isWithdrawing,
-    isSubmittingLoss,
-    isSubmittingAdjust,
-  ]);
 
   const visibleItems = useMemo(() => {
     if (activeCardFilter === "expired") {
@@ -611,8 +587,22 @@ export function StockPage() {
     setActiveCardFilter("all");
   }
 
+  const detailSubtitle = detailData
+    ? `${detailData.category_name} • Saldo utilizável: ${formatQuantity(
+        detailData.usable_quantity,
+        detailData.default_unit,
+      )}${
+        Number(detailData.expired_quantity) > 0
+          ? ` • Vencido: ${formatQuantity(
+              detailData.expired_quantity,
+              detailData.default_unit,
+            )}`
+          : ""
+      }`
+    : undefined;
+
   return (
-    <div className="space-y-6 vianney-fade-up">
+    <PageTransition className="space-y-6">
       {/* Cabeçalho */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -705,7 +695,7 @@ export function StockPage() {
           {canExportCsv && (
             <a
               href={exportUrl}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border-2 border-emerald-700 bg-white px-5 py-2.5 text-base font-semibold text-emerald-900 transition-[transform,background-color] duration-150 hover:bg-emerald-50 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-emerald-300 bg-white px-4 py-2 text-[15px] font-medium text-emerald-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-[transform,background-color,border-color] duration-150 hover:border-emerald-400 hover:bg-emerald-50/80 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
             >
               <Download className="h-5 w-5" aria-hidden="true" />
               <span>Baixar Planilha (Excel / CSV)</span>
@@ -773,7 +763,7 @@ export function StockPage() {
           </div>
 
           <div className="flex items-end">
-            <label className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg border-2 border-slate-300 bg-slate-50 px-4 py-2 text-base font-semibold text-slate-800 hover:bg-slate-100">
+            <label className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg border border-slate-200/85 bg-slate-50/70 px-4 py-2 text-[15px] font-medium text-slate-800 transition-colors duration-150 hover:bg-slate-100/80">
               <input
                 type="checkbox"
                 checked={onlyAlerts}
@@ -859,7 +849,7 @@ export function StockPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[780px] border-collapse text-left text-base">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
+                <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                   <th className="px-4 py-3.5">Item</th>
                   <th className="px-4 py-3.5">Categoria</th>
                   <th className="px-4 py-3.5">Saldo Utilizável</th>
@@ -875,7 +865,7 @@ export function StockPage() {
                   return (
                     <tr
                       key={item.id}
-                      className="bg-white transition-colors duration-150 hover:bg-slate-50/80"
+                      className="bg-white transition-colors duration-150 hover:bg-slate-50/90"
                     >
                       <td className="px-4 py-3.5 align-top">
                         <p className="font-bold text-[#0A1033]">{item.name}</p>
@@ -959,849 +949,771 @@ export function StockPage() {
         )}
       </Card>
 
-      {/* MODAL: CADASTRAR / EDITAR ITEM */}
-      {showItemModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="stock-item-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isSavingItem) {
-              setShowItemModal(false);
-            }
-          }}
-        >
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
-            <div className="mb-5 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2
-                id="stock-item-modal-title"
-                className="font-display text-xl font-bold text-[#0A1033]"
-              >
-                {editingItem ? "Editar Item do Estoque" : "Cadastrar Novo Item no Estoque"}
-              </h2>
-              <button
+      {/* DRAWER: DETALHE DO ITEM (LOTES E HISTÓRICO) */}
+      <SlideOverDrawer
+        open={detailItemId !== null}
+        onClose={() => {
+          if (
+            !lossLot &&
+            !adjustLot &&
+            !showItemModal &&
+            !showEntryModal &&
+            !isSubmittingLoss &&
+            !isSubmittingAdjust
+          ) {
+            setDetailItemId(null);
+          }
+        }}
+        title={detailData ? detailData.name : "Detalhes do Item"}
+        subtitle={detailSubtitle}
+        maxWidthClass="max-w-2xl"
+        headerExtra={
+          canManageStock && detailData ? (
+            <>
+              <Button
                 type="button"
-                onClick={() => setShowItemModal(false)}
-                disabled={isSavingItem}
-                aria-label="Fechar janela"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+                variant="outline"
+                onClick={() => openEditItemModal(detailData)}
+                className="min-h-8 px-3 py-1.5 text-xs"
               >
-                <X className="h-6 w-6" />
-              </button>
-            </div>
-
-            {itemFormError && (
-              <div className="mb-4">
-                <AlertBox tone="error">{itemFormError}</AlertBox>
-              </div>
-            )}
-
-            <form onSubmit={handleSaveItem} className="space-y-4">
-              <div>
-                <Label htmlFor="stock-item-name" required>
-                  Nome do produto / item
-                </Label>
-                <Input
-                  id="stock-item-name"
-                  type="text"
-                  value={itemName}
-                  onChange={(e) => setItemName(e.target.value)}
-                  placeholder="Ex.: Arroz tipo 1 (5kg) ou Detergente neutro 500ml"
-                  required
-                />
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="stock-item-cat" required>
-                    Categoria
-                  </Label>
-                  <Select
-                    id="stock-item-cat"
-                    value={itemCategoryId}
-                    onChange={(e) => setItemCategoryId(e.target.value)}
-                    required
-                  >
-                    <option value="">Selecione...</option>
-                    {categories.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.name}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-
-                <div>
-                  <Label htmlFor="stock-item-unit" required>
-                    Unidade padrão
-                  </Label>
-                  <Select
-                    id="stock-item-unit"
-                    value={itemUnit}
-                    onChange={(e) => setItemUnit(e.target.value as Unit)}
-                    required
-                  >
-                    {UNIT_OPTIONS.map((u) => (
-                      <option key={u} value={u}>
-                        {UNIT_LABELS[u]}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              </div>
-
-              <div>
-                <Label htmlFor="stock-item-min">
-                  Estoque mínimo para alerta (opcional)
-                </Label>
-                <Input
-                  id="stock-item-min"
-                  type="text"
-                  inputMode="decimal"
-                  value={itemMinStock}
-                  onChange={(e) => setItemMinStock(e.target.value)}
-                  placeholder="Ex.: 5 (avisa quando o saldo chegar a 5 ou menos)"
-                />
-              </div>
-
-              <div className="rounded-xl border-2 border-slate-200 bg-slate-50 p-4">
-                <label className="flex cursor-pointer items-start gap-3">
-                  <input
-                    type="checkbox"
-                    checked={itemTracksExpiry}
-                    onChange={(e) => setItemTracksExpiry(e.target.checked)}
-                    className="mt-1 h-5 w-5 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600"
-                  />
-                  <span>
-                    <span className="block text-base font-bold text-slate-900">
-                      Este item possui data de validade
-                    </span>
-                    <span className="block text-sm text-slate-600">
-                      Quando marcado, a data de validade será obrigatória ao dar entrada de novos lotes (ideal para alimentos e produtos de limpeza).
-                    </span>
-                  </span>
-                </label>
-              </div>
-
-              <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowItemModal(false)}
-                  disabled={isSavingItem}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  isLoading={isSavingItem}
-                  loadingText="Salvando..."
-                >
-                  {editingItem ? "Salvar Alterações" : "Cadastrar Item"}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: DAR ENTRADA DE LOTE */}
-      {showEntryModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="stock-entry-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isSavingEntry) {
-              setShowEntryModal(false);
-            }
-          }}
-        >
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
-            <div className="mb-5 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2
-                id="stock-entry-modal-title"
-                className="font-display text-xl font-bold text-[#0A1033]"
-              >
-                Dar Entrada de Lote no Estoque
-              </h2>
-              <button
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Editar</span>
+              </Button>
+              <Button
                 type="button"
-                onClick={() => setShowEntryModal(false)}
-                disabled={isSavingEntry}
-                aria-label="Fechar janela"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+                variant="primary"
+                onClick={() => openEntryModal(detailData)}
+                className="min-h-8 px-3 py-1.5 text-xs"
               >
-                <X className="h-6 w-6" />
-              </button>
+                <ArrowDownToLine className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>+ Lote</span>
+              </Button>
+            </>
+          ) : undefined
+        }
+      >
+        <div className="space-y-6">
+          {isLoadingDetail && (
+            <div className="space-y-3 py-2" aria-label="Carregando lotes e movimentações">
+              <Skeleton className="h-7 w-56" />
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-7 w-56" />
+              <Skeleton className="h-24 w-full" />
             </div>
+          )}
 
-            {entryFormError && (
-              <div className="mb-4">
-                <AlertBox tone="error">{entryFormError}</AlertBox>
-              </div>
-            )}
+          {detailError && !lossLot && !adjustLot && (
+            <AlertBox tone="error" title="Atenção">
+              {detailError}
+            </AlertBox>
+          )}
 
-            <form onSubmit={handleRegisterEntry} className="space-y-4">
-              <div>
-                <Label htmlFor="entry-item-id" required>
-                  Item do estoque
-                </Label>
-                <Select
-                  id="entry-item-id"
-                  value={entryItemId}
-                  onChange={(e) => setEntryItemId(e.target.value)}
-                  required
-                >
-                  <option value="">Selecione um item...</option>
-                  {items.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} ({item.default_unit})
-                    </option>
-                  ))}
-                </Select>
-              </div>
+          {detailActionSuccess && (
+            <AlertBox tone="success" title="Atualizado">
+              {detailActionSuccess}
+            </AlertBox>
+          )}
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="entry-qty" required>
-                    Quantidade{" "}
-                    {selectedEntryItem ? `(${selectedEntryItem.default_unit})` : ""}
-                  </Label>
-                  <Input
-                    id="entry-qty"
-                    type="text"
-                    inputMode="decimal"
-                    value={entryQuantity}
-                    onChange={(e) => setEntryQuantity(e.target.value)}
-                    placeholder="Ex.: 10"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <Label
-                    htmlFor="entry-expiry"
-                    required={Boolean(selectedEntryItem?.tracks_expiry)}
-                  >
-                    Data de validade
-                    {selectedEntryItem && !selectedEntryItem.tracks_expiry
-                      ? " (opcional)"
-                      : ""}
-                  </Label>
-                  <Input
-                    id="entry-expiry"
-                    type="date"
-                    value={entryExpiryDate}
-                    onChange={(e) => setEntryExpiryDate(e.target.value)}
-                    required={Boolean(selectedEntryItem?.tracks_expiry)}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <Label htmlFor="entry-source" required>
-                  Origem da entrada
-                </Label>
-                <Select
-                  id="entry-source"
-                  value={entrySource}
-                  onChange={(e) => setEntrySource(e.target.value as StockLotSource)}
-                >
-                  <option value="INVENTARIO_INICIAL">
-                    {STOCK_LOT_SOURCE_LABELS.INVENTARIO_INICIAL}
-                  </option>
-                  <option value="PEDIDO">{STOCK_LOT_SOURCE_LABELS.PEDIDO}</option>
-                  <option value="AJUSTE">{STOCK_LOT_SOURCE_LABELS.AJUSTE}</option>
-                </Select>
-              </div>
-
-              <div>
-                <Label htmlFor="entry-notes">Observações (opcional)</Label>
-                <Textarea
-                  id="entry-notes"
-                  value={entryNotes}
-                  onChange={(e) => setEntryNotes(e.target.value)}
-                  placeholder="Ex.: Doação recebida na terça-feira ou nota fiscal nº 123"
-                  rows={2}
-                />
-              </div>
-
-              <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowEntryModal(false)}
-                  disabled={isSavingEntry}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  isLoading={isSavingEntry}
-                  loadingText="Registrando entrada..."
-                >
-                  <ArrowDownToLine className="h-5 w-5" aria-hidden="true" />
-                  <span>Registrar Entrada</span>
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: RETIRADA FEFO */}
-      {showWithdrawModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="stock-withdraw-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isWithdrawing) {
-              setShowWithdrawModal(false);
-            }
-          }}
-        >
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
-            <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2
-                id="stock-withdraw-modal-title"
-                className="font-display text-xl font-bold text-[#0A1033]"
-              >
-                Registrar Retirada do Estoque (FEFO)
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowWithdrawModal(false)}
-                disabled={isWithdrawing}
-                aria-label="Fechar janela"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
-              >
-                <X className="h-6 w-6" />
-              </button>
-            </div>
-
-            <div className="mb-4">
-              <AlertBox tone="info" title="Como funciona a baixa automática (FEFO)">
-                O sistema dá baixa automaticamente nos lotes que vencem primeiro,
-                pulando lotes já vencidos para evitar uso acidental.
-              </AlertBox>
-            </div>
-
-            {withdrawFormError && (
-              <div className="mb-4">
-                <AlertBox tone="error">{withdrawFormError}</AlertBox>
-              </div>
-            )}
-
-            <form onSubmit={handleWithdrawFefo} className="space-y-4">
-              <div>
-                <Label htmlFor="withdraw-item-id" required>
-                  Item para retirada
-                </Label>
-                <Select
-                  id="withdraw-item-id"
-                  value={withdrawItemId}
-                  onChange={(e) => setWithdrawItemId(e.target.value)}
-                  required
-                >
-                  <option value="">Selecione um item...</option>
-                  {items.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} — Disponível:{" "}
-                      {formatQuantity(item.usable_quantity, item.default_unit)}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-
-              {selectedWithdrawItem && (
-                <div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-2.5 text-sm font-semibold text-teal-950">
-                  Saldo utilizável atual:{" "}
-                  <strong>
-                    {formatQuantity(
-                      selectedWithdrawItem.usable_quantity,
-                      selectedWithdrawItem.default_unit,
-                    )}
-                  </strong>
-                  {selectedWithdrawItem.next_expiry_date && (
-                    <>
-                      {" "}
-                      • Próxima validade:{" "}
-                      <strong>
-                        {formatDateOnlyBR(selectedWithdrawItem.next_expiry_date)}
-                      </strong>
-                    </>
-                  )}
-                </div>
-              )}
-
-              <div>
-                <Label htmlFor="withdraw-qty" required>
-                  Quantidade a retirar{" "}
-                  {selectedWithdrawItem ? `(${selectedWithdrawItem.default_unit})` : ""}
-                </Label>
-                <Input
-                  id="withdraw-qty"
-                  type="text"
-                  inputMode="decimal"
-                  value={withdrawQuantity}
-                  onChange={(e) => setWithdrawQuantity(e.target.value)}
-                  placeholder="Ex.: 2"
-                  required
-                />
-              </div>
-
-              <div>
-                <Label htmlFor="withdraw-reason">
-                  Destino ou motivo da retirada (opcional)
-                </Label>
-                <Input
-                  id="withdraw-reason"
-                  type="text"
-                  value={withdrawReason}
-                  onChange={(e) => setWithdrawReason(e.target.value)}
-                  placeholder="Ex.: Uso na cozinha para o almoço / Oficina de artesanato"
-                />
-              </div>
-
-              <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowWithdrawModal(false)}
-                  disabled={isWithdrawing}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  isLoading={isWithdrawing}
-                  loadingText="Registrando retirada..."
-                >
-                  <ArrowUpFromLine className="h-5 w-5" aria-hidden="true" />
-                  <span>Confirmar Retirada</span>
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: DETALHE DO ITEM (LOTES E HISTÓRICO) */}
-      {detailItemId !== null && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="stock-detail-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isSubmittingLoss && !isSubmittingAdjust) {
-              setDetailItemId(null);
-            }
-          }}
-        >
-          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white vianney-shadow-modal vianney-modal-in">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-6 py-4">
-              <div>
-                <h2
-                  id="stock-detail-modal-title"
-                  className="font-display text-xl font-bold text-[#0A1033]"
-                >
-                  {detailData ? detailData.name : "Detalhes do Item"}
-                </h2>
-                {detailData && (
-                  <p className="text-sm font-medium text-slate-600">
-                    {detailData.category_name} • Saldo utilizável:{" "}
-                    <strong>
-                      {formatQuantity(detailData.usable_quantity, detailData.default_unit)}
-                    </strong>
-                    {Number(detailData.expired_quantity) > 0 && (
-                      <>
-                        {" "}
-                        • Vencido:{" "}
-                        <strong className="text-red-700">
-                          {formatQuantity(detailData.expired_quantity, detailData.default_unit)}
-                        </strong>
-                      </>
-                    )}
+          {detailData && !isLoadingDetail && (
+            <>
+              {/* Lotes ordenados por validade (FEFO) */}
+              <section className="space-y-3">
+                <h3 className="font-display text-base font-semibold text-[#0A1033]">
+                  Lotes em Estoque (ordem de validade FEFO)
+                </h3>
+                {detailData.lots.length === 0 ? (
+                  <p className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-sm text-slate-600">
+                    Nenhum lote registrado para este item ainda.
                   </p>
-                )}
-              </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                    <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          <th className="px-3.5 py-3">Lote</th>
+                          <th className="px-3.5 py-3">Validade</th>
+                          <th className="px-3.5 py-3">Saldo Atual</th>
+                          <th className="px-3.5 py-3">Origem</th>
+                          {canManageStock && (
+                            <th className="px-3.5 py-3 text-right">Ações</th>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200/80">
+                        {detailData.lots.map((lot) => {
+                          const currentQty = Number(lot.current_quantity);
+                          const days = getDaysUntilExpiry(lot.expiry_date);
+                          const isExpired =
+                            lot.is_expired ?? (days !== null && days < 0);
+                          const isExpiringSoon =
+                            lot.is_expiring_soon ??
+                            (days !== null && days >= 0 && days <= 30);
 
-              <div className="flex flex-wrap items-center gap-2">
-                {canManageStock && detailData && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => openEditItemModal(detailData)}
-                      className="px-3.5 py-2 text-sm"
-                    >
-                      <Pencil className="h-4 w-4" aria-hidden="true" />
-                      <span>Editar Item</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      onClick={() => openEntryModal(detailData)}
-                      className="px-3.5 py-2 text-sm"
-                    >
-                      <ArrowDownToLine className="h-4 w-4" aria-hidden="true" />
-                      <span>+ Lote</span>
-                    </Button>
-                  </>
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setDetailItemId(null)}
-                  className="px-3.5 py-2 text-sm"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                  <span>Fechar</span>
-                </Button>
-              </div>
-            </div>
-
-            <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
-              {isLoadingDetail && (
-                <div className="space-y-3 py-2" aria-label="Carregando lotes e movimentações">
-                  <Skeleton className="h-7 w-56" />
-                  <Skeleton className="h-24 w-full" />
-                  <Skeleton className="h-7 w-56" />
-                  <Skeleton className="h-24 w-full" />
-                </div>
-              )}
-
-              {detailError && (
-                <AlertBox tone="error" title="Atenção">
-                  {detailError}
-                </AlertBox>
-              )}
-
-              {detailActionSuccess && (
-                <AlertBox tone="success" title="Atualizado">
-                  {detailActionSuccess}
-                </AlertBox>
-              )}
-
-              {detailData && !isLoadingDetail && (
-                <>
-                  {/* Formulário inline: Registrar Perda por Vencimento */}
-                  {lossLot && (
-                    <form
-                      onSubmit={handleConfirmExpiryLoss}
-                      className="space-y-3 rounded-xl border-2 border-red-300 bg-red-50 p-4"
-                    >
-                      <h3 className="text-base font-bold text-red-950">
-                        Registrar perda por vencimento — Lote #{lossLot.id} (
-                        {formatQuantity(lossLot.current_quantity, detailData.default_unit)})
-                      </h3>
-                      <div>
-                        <Label htmlFor="loss-reason">Observação / motivo (opcional)</Label>
-                        <Input
-                          id="loss-reason"
-                          type="text"
-                          value={lossReason}
-                          onChange={(e) => setLossReason(e.target.value)}
-                          placeholder="Ex.: Descartado por prazo de validade vencido"
-                        />
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="submit"
-                          variant="danger"
-                          isLoading={isSubmittingLoss}
-                          loadingText="Registrando perda..."
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          <span>Confirmar Perda e Zerar Lote</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => setLossLot(null)}
-                          disabled={isSubmittingLoss}
-                        >
-                          Cancelar
-                        </Button>
-                      </div>
-                    </form>
-                  )}
-
-                  {/* Formulário inline: Ajustar Saldo do Lote */}
-                  {adjustLot && (
-                    <form
-                      onSubmit={handleConfirmAdjustLot}
-                      className="space-y-3 rounded-xl border-2 border-amber-300 bg-amber-50 p-4"
-                    >
-                      <h3 className="text-base font-bold text-amber-950">
-                        Ajustar saldo do Lote #{adjustLot.id} (saldo atual:{" "}
-                        {formatQuantity(adjustLot.current_quantity, detailData.default_unit)})
-                      </h3>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                          <Label htmlFor="adjust-new-qty" required>
-                            Novo saldo ({detailData.default_unit})
-                          </Label>
-                          <Input
-                            id="adjust-new-qty"
-                            type="text"
-                            inputMode="decimal"
-                            value={adjustNewQty}
-                            onChange={(e) => setAdjustNewQty(e.target.value)}
-                            required
-                          />
-                        </div>
-                        <div>
-                          <Label htmlFor="adjust-reason" required>
-                            Motivo do ajuste (mín. 3 caracteres)
-                          </Label>
-                          <Input
-                            id="adjust-reason"
-                            type="text"
-                            value={adjustReason}
-                            onChange={(e) => setAdjustReason(e.target.value)}
-                            placeholder="Ex.: Conferência física do armário"
-                            required
-                          />
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="submit"
-                          isLoading={isSubmittingAdjust}
-                          loadingText="Salvando ajuste..."
-                        >
-                          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-                          <span>Salvar Novo Saldo</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => setAdjustLot(null)}
-                          disabled={isSubmittingAdjust}
-                        >
-                          Cancelar
-                        </Button>
-                      </div>
-                    </form>
-                  )}
-
-                  {/* Lotes ordenados por validade (FEFO) */}
-                  <section className="space-y-3">
-                    <h3 className="text-lg font-bold text-slate-900">
-                      Lotes em Estoque (ordem de validade FEFO)
-                    </h3>
-                    {detailData.lots.length === 0 ? (
-                      <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-base text-slate-600">
-                        Nenhum lote registrado para este item ainda.
-                      </p>
-                    ) : (
-                      <div className="overflow-x-auto rounded-xl border border-slate-200">
-                        <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-                          <thead>
-                            <tr className="border-b border-slate-200 bg-slate-50 font-bold uppercase text-slate-700">
-                              <th className="px-3.5 py-2.5">Lote</th>
-                              <th className="px-3.5 py-2.5">Validade</th>
-                              <th className="px-3.5 py-2.5">Saldo Atual</th>
-                              <th className="px-3.5 py-2.5">Origem</th>
-                              {canManageStock && (
-                                <th className="px-3.5 py-2.5 text-right">Ações</th>
-                              )}
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200">
-                            {detailData.lots.map((lot) => {
-                              const currentQty = Number(lot.current_quantity);
-                              const days = getDaysUntilExpiry(lot.expiry_date);
-                              const isExpired =
-                                lot.is_expired ?? (days !== null && days < 0);
-                              const isExpiringSoon =
-                                lot.is_expiring_soon ??
-                                (days !== null && days >= 0 && days <= 30);
-
-                              return (
-                                <tr
-                                  key={lot.id}
-                                  className={
-                                    currentQty <= 0
-                                      ? "bg-slate-50/70 text-slate-500"
-                                      : isExpired
-                                        ? "bg-red-50/50"
-                                        : "bg-white"
-                                  }
-                                >
-                                  <td className="px-3.5 py-3 font-mono font-bold text-[#0A1033] tabular-nums">
-                                    #{lot.id}
-                                  </td>
-                                  <td className="px-3.5 py-3 tabular-nums">
-                                    {lot.expiry_date ? (
-                                      <Badge
-                                        tone={
-                                          currentQty <= 0
-                                            ? "neutral"
-                                            : isExpired
-                                              ? "red"
-                                              : isExpiringSoon
-                                                ? "amber"
-                                                : "green"
-                                        }
-                                        className="tabular-nums"
-                                      >
-                                        {formatDateOnlyBR(lot.expiry_date)}
-                                        {currentQty > 0 && isExpired ? " (Vencido)" : ""}
-                                      </Badge>
-                                    ) : (
-                                      <span className="text-slate-600">Sem validade</span>
-                                    )}
-                                  </td>
-                                  <td className="px-3.5 py-3 font-bold text-[#0A1033] tabular-nums">
-                                    {formatQuantity(
-                                      lot.current_quantity,
-                                      detailData.default_unit,
-                                    )}
-                                    <span className="ml-1 text-xs font-normal text-slate-500 tabular-nums">
-                                      / inicial:{" "}
-                                      {formatQuantity(
-                                        lot.initial_quantity,
-                                        detailData.default_unit,
-                                      )}
-                                    </span>
-                                  </td>
-                                  <td className="px-3.5 py-3 text-slate-700">
-                                    <span>
-                                      {STOCK_LOT_SOURCE_LABELS[lot.source] ?? lot.source}
-                                    </span>
-                                    {lot.request_id && (
-                                      <span className="ml-1 font-semibold text-teal-800">
-                                        (Pedido #{lot.request_id})
-                                      </span>
-                                    )}
-                                    {lot.notes && (
-                                      <p className="mt-0.5 text-xs text-slate-500">
-                                        {lot.notes}
-                                      </p>
-                                    )}
-                                  </td>
-                                  {canManageStock && (
-                                    <td className="px-3.5 py-3">
-                                      <div className="flex flex-wrap justify-end gap-2">
-                                        {currentQty > 0 && isExpired && (
-                                          <Button
-                                            type="button"
-                                            variant="danger"
-                                            onClick={() => {
-                                              setAdjustLot(null);
-                                              setLossLot(lot);
-                                              setLossReason("");
-                                              setDetailError(null);
-                                            }}
-                                            className="min-h-10 px-3 py-1.5 text-xs"
-                                          >
-                                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                            <span>Registrar Perda</span>
-                                          </Button>
-                                        )}
-                                        <Button
-                                          type="button"
-                                          variant="outline"
-                                          onClick={() => {
-                                            setLossLot(null);
-                                            setAdjustLot(lot);
-                                            setAdjustNewQty(String(lot.current_quantity));
-                                            setAdjustReason("");
-                                            setDetailError(null);
-                                          }}
-                                          className="min-h-10 px-3 py-1.5 text-xs"
-                                        >
-                                          <SlidersHorizontal
-                                            className="h-3.5 w-3.5"
-                                            aria-hidden="true"
-                                          />
-                                          <span>Ajustar Saldo</span>
-                                        </Button>
-                                      </div>
-                                    </td>
-                                  )}
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </section>
-
-                  {/* Histórico de Movimentações */}
-                  <section className="space-y-3">
-                    <h3 className="text-lg font-bold text-slate-900">
-                      Histórico de Movimentações (últimas 30)
-                    </h3>
-                    {detailData.movements.length === 0 ? (
-                      <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-base text-slate-600">
-                        Nenhuma movimentação registrada ainda.
-                      </p>
-                    ) : (
-                      <div className="overflow-x-auto rounded-xl border border-slate-200">
-                        <table className="w-full min-w-[600px] border-collapse text-left text-sm">
-                          <thead>
-                            <tr className="border-b border-slate-200 bg-slate-50 font-bold uppercase text-slate-700">
-                              <th className="px-3.5 py-2.5">Data / Hora</th>
-                              <th className="px-3.5 py-2.5">Tipo</th>
-                              <th className="px-3.5 py-2.5">Quantidade</th>
-                              <th className="px-3.5 py-2.5">Lote</th>
-                              <th className="px-3.5 py-2.5">Motivo / Responsável</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200">
-                            {detailData.movements.map((mov) => (
-                              <tr key={mov.id} className="bg-white">
-                                <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700 tabular-nums">
-                                  {formatDateTimeBR(mov.created_at)}
-                                </td>
-                                <td className="px-3.5 py-2.5">
+                          return (
+                            <tr
+                              key={lot.id}
+                              className={
+                                currentQty <= 0
+                                  ? "bg-slate-50/60 text-slate-500 transition-colors duration-150 hover:bg-slate-50/90"
+                                  : isExpired
+                                    ? "bg-red-50/35 transition-colors duration-150 hover:bg-red-50/60"
+                                    : "bg-white transition-colors duration-150 hover:bg-slate-50/90"
+                              }
+                            >
+                              <td className="px-3.5 py-3.5 font-mono font-semibold text-[#0A1033] tabular-nums">
+                                #{lot.id}
+                              </td>
+                              <td className="px-3.5 py-3.5 tabular-nums">
+                                {lot.expiry_date ? (
                                   <Badge
                                     tone={
-                                      STOCK_MOVEMENT_TYPE_TONES[mov.movement_type] ??
-                                      "neutral"
+                                      currentQty <= 0
+                                        ? "neutral"
+                                        : isExpired
+                                          ? "red"
+                                          : isExpiringSoon
+                                            ? "amber"
+                                            : "green"
                                     }
+                                    className="tabular-nums"
                                   >
-                                    {STOCK_MOVEMENT_TYPE_LABELS[mov.movement_type] ??
-                                      mov.movement_type}
+                                    {formatDateOnlyBR(lot.expiry_date)}
+                                    {currentQty > 0 && isExpired ? " (Vencido)" : ""}
                                   </Badge>
-                                </td>
-                                <td className="px-3.5 py-2.5 font-bold text-[#0A1033] tabular-nums">
-                                  {formatQuantity(mov.quantity, detailData.default_unit)}
-                                </td>
-                                <td className="px-3.5 py-2.5 font-mono text-slate-600 tabular-nums">
-                                  {mov.lot_id ? `#${mov.lot_id}` : "—"}
-                                </td>
-                                <td className="px-3.5 py-2.5 text-slate-700">
-                                  {mov.reason && <p>{mov.reason}</p>}
-                                  {mov.actor_user_name && (
-                                    <p className="text-xs text-slate-500">
-                                      Por: {mov.actor_user_name}
-                                    </p>
+                                ) : (
+                                  <span className="text-slate-500">Sem validade</span>
+                                )}
+                              </td>
+                              <td className="px-3.5 py-3.5 font-semibold text-[#0A1033] tabular-nums">
+                                {formatQuantity(
+                                  lot.current_quantity,
+                                  detailData.default_unit,
+                                )}
+                                <span className="ml-1 text-xs font-normal text-slate-500 tabular-nums">
+                                  / inicial:{" "}
+                                  {formatQuantity(
+                                    lot.initial_quantity,
+                                    detailData.default_unit,
                                   )}
+                                </span>
+                              </td>
+                              <td className="px-3.5 py-3.5 text-slate-700">
+                                <span>
+                                  {STOCK_LOT_SOURCE_LABELS[lot.source] ?? lot.source}
+                                </span>
+                                {lot.request_id && (
+                                  <span className="ml-1 font-semibold text-[#147E89] tabular-nums">
+                                    (Pedido #{lot.request_id})
+                                  </span>
+                                )}
+                                {lot.notes && (
+                                  <p className="mt-0.5 text-xs text-slate-500">
+                                    {lot.notes}
+                                  </p>
+                                )}
+                              </td>
+                              {canManageStock && (
+                                <td className="px-3.5 py-3.5">
+                                  <div className="flex flex-wrap justify-end gap-2">
+                                    {currentQty > 0 && isExpired && (
+                                      <Button
+                                        type="button"
+                                        variant="danger"
+                                        onClick={() => {
+                                          setAdjustLot(null);
+                                          setLossLot(lot);
+                                          setLossReason("");
+                                          setDetailError(null);
+                                        }}
+                                        className="min-h-8 px-2.5 py-1 text-xs"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Registrar Perda</span>
+                                      </Button>
+                                    )}
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      onClick={() => {
+                                        setLossLot(null);
+                                        setAdjustLot(lot);
+                                        setAdjustNewQty(String(lot.current_quantity));
+                                        setAdjustReason("");
+                                        setDetailError(null);
+                                      }}
+                                      className="min-h-8 px-2.5 py-1 text-xs"
+                                    >
+                                      <SlidersHorizontal
+                                        className="h-3.5 w-3.5"
+                                        aria-hidden="true"
+                                      />
+                                      <span>Ajustar Saldo</span>
+                                    </Button>
+                                  </div>
                                 </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </section>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              {/* Histórico de Movimentações */}
+              <section className="space-y-3">
+                <h3 className="font-display text-base font-semibold text-[#0A1033]">
+                  Histórico de Movimentações (últimas 30)
+                </h3>
+                {detailData.movements.length === 0 ? (
+                  <p className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-sm text-slate-600">
+                    Nenhuma movimentação registrada ainda.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                    <table className="w-full min-w-[520px] border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          <th className="px-3.5 py-3">Data / Hora</th>
+                          <th className="px-3.5 py-3">Tipo</th>
+                          <th className="px-3.5 py-3">Quantidade</th>
+                          <th className="px-3.5 py-3">Lote</th>
+                          <th className="px-3.5 py-3">Motivo / Responsável</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200/80">
+                        {detailData.movements.map((mov) => (
+                          <tr
+                            key={mov.id}
+                            className="bg-white transition-colors duration-150 hover:bg-slate-50/90"
+                          >
+                            <td className="whitespace-nowrap px-3.5 py-3.5 text-slate-700 tabular-nums">
+                              {formatDateTimeBR(mov.created_at)}
+                            </td>
+                            <td className="px-3.5 py-3.5">
+                              <Badge
+                                tone={
+                                  STOCK_MOVEMENT_TYPE_TONES[mov.movement_type] ??
+                                  "neutral"
+                                }
+                              >
+                                {STOCK_MOVEMENT_TYPE_LABELS[mov.movement_type] ??
+                                  mov.movement_type}
+                              </Badge>
+                            </td>
+                            <td className="px-3.5 py-3.5 font-semibold text-[#0A1033] tabular-nums">
+                              {formatQuantity(mov.quantity, detailData.default_unit)}
+                            </td>
+                            <td className="px-3.5 py-3.5 font-mono text-slate-600 tabular-nums">
+                              {mov.lot_id ? `#${mov.lot_id}` : "—"}
+                            </td>
+                            <td className="px-3.5 py-3.5 text-slate-700">
+                              {mov.reason && <p>{mov.reason}</p>}
+                              {mov.actor_user_name && (
+                                <p className="text-xs text-slate-500">
+                                  Por: {mov.actor_user_name}
+                                </p>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+      </SlideOverDrawer>
+
+      {/* MODAL: CADASTRAR / EDITAR ITEM */}
+      <ModalDialog
+        open={showItemModal}
+        onClose={() => setShowItemModal(false)}
+        title={editingItem ? "Editar Item do Estoque" : "Cadastrar Novo Item no Estoque"}
+        maxWidthClass="max-w-xl"
+        disableClose={isSavingItem}
+      >
+        {itemFormError && (
+          <div className="mb-4">
+            <AlertBox tone="error">{itemFormError}</AlertBox>
+          </div>
+        )}
+
+        <form onSubmit={handleSaveItem} className="space-y-4">
+          <div>
+            <Label htmlFor="stock-item-name" required>
+              Nome do produto / item
+            </Label>
+            <Input
+              id="stock-item-name"
+              type="text"
+              value={itemName}
+              onChange={(e) => setItemName(e.target.value)}
+              placeholder="Ex.: Arroz tipo 1 (5kg) ou Detergente neutro 500ml"
+              required
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="stock-item-cat" required>
+                Categoria
+              </Label>
+              <Select
+                id="stock-item-cat"
+                value={itemCategoryId}
+                onChange={(e) => setItemCategoryId(e.target.value)}
+                required
+              >
+                <option value="">Selecione...</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div>
+              <Label htmlFor="stock-item-unit" required>
+                Unidade padrão
+              </Label>
+              <Select
+                id="stock-item-unit"
+                value={itemUnit}
+                onChange={(e) => setItemUnit(e.target.value as Unit)}
+                required
+              >
+                {UNIT_OPTIONS.map((u) => (
+                  <option key={u} value={u}>
+                    {UNIT_LABELS[u]}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="stock-item-min">
+              Estoque mínimo para alerta (opcional)
+            </Label>
+            <Input
+              id="stock-item-min"
+              type="text"
+              inputMode="decimal"
+              value={itemMinStock}
+              onChange={(e) => setItemMinStock(e.target.value)}
+              placeholder="Ex.: 5 (avisa quando o saldo chegar a 5 ou menos)"
+            />
+          </div>
+
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4">
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={itemTracksExpiry}
+                onChange={(e) => setItemTracksExpiry(e.target.checked)}
+                className="mt-1 h-5 w-5 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600"
+              />
+              <span>
+                <span className="block text-base font-semibold text-[#0A1033]">
+                  Este item possui data de validade
+                </span>
+                <span className="block text-sm text-slate-600">
+                  Quando marcado, a data de validade será obrigatória ao dar entrada de novos lotes (ideal para alimentos e produtos de limpeza).
+                </span>
+              </span>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200/80 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowItemModal(false)}
+              disabled={isSavingItem}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              isLoading={isSavingItem}
+              loadingText="Salvando..."
+            >
+              {editingItem ? "Salvar Alterações" : "Cadastrar Item"}
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* MODAL: DAR ENTRADA DE LOTE */}
+      <ModalDialog
+        open={showEntryModal}
+        onClose={() => setShowEntryModal(false)}
+        title="Dar Entrada de Lote no Estoque"
+        maxWidthClass="max-w-xl"
+        disableClose={isSavingEntry}
+      >
+        {entryFormError && (
+          <div className="mb-4">
+            <AlertBox tone="error">{entryFormError}</AlertBox>
+          </div>
+        )}
+
+        <form onSubmit={handleRegisterEntry} className="space-y-4">
+          <div>
+            <Label htmlFor="entry-item-id" required>
+              Item do estoque
+            </Label>
+            <Select
+              id="entry-item-id"
+              value={entryItemId}
+              onChange={(e) => setEntryItemId(e.target.value)}
+              required
+            >
+              <option value="">Selecione um item...</option>
+              {items.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} ({item.default_unit})
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="entry-qty" required>
+                Quantidade{" "}
+                {selectedEntryItem ? `(${selectedEntryItem.default_unit})` : ""}
+              </Label>
+              <Input
+                id="entry-qty"
+                type="text"
+                inputMode="decimal"
+                value={entryQuantity}
+                onChange={(e) => setEntryQuantity(e.target.value)}
+                placeholder="Ex.: 10"
+                required
+              />
+            </div>
+
+            <div>
+              <Label
+                htmlFor="entry-expiry"
+                required={Boolean(selectedEntryItem?.tracks_expiry)}
+              >
+                Data de validade
+                {selectedEntryItem && !selectedEntryItem.tracks_expiry
+                  ? " (opcional)"
+                  : ""}
+              </Label>
+              <Input
+                id="entry-expiry"
+                type="date"
+                value={entryExpiryDate}
+                onChange={(e) => setEntryExpiryDate(e.target.value)}
+                required={Boolean(selectedEntryItem?.tracks_expiry)}
+              />
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="entry-source" required>
+              Origem da entrada
+            </Label>
+            <Select
+              id="entry-source"
+              value={entrySource}
+              onChange={(e) => setEntrySource(e.target.value as StockLotSource)}
+            >
+              <option value="INVENTARIO_INICIAL">
+                {STOCK_LOT_SOURCE_LABELS.INVENTARIO_INICIAL}
+              </option>
+              <option value="PEDIDO">{STOCK_LOT_SOURCE_LABELS.PEDIDO}</option>
+              <option value="AJUSTE">{STOCK_LOT_SOURCE_LABELS.AJUSTE}</option>
+            </Select>
+          </div>
+
+          <div>
+            <Label htmlFor="entry-notes">Observações (opcional)</Label>
+            <Textarea
+              id="entry-notes"
+              value={entryNotes}
+              onChange={(e) => setEntryNotes(e.target.value)}
+              placeholder="Ex.: Doação recebida na terça-feira ou nota fiscal nº 123"
+              rows={2}
+            />
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200/80 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowEntryModal(false)}
+              disabled={isSavingEntry}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              isLoading={isSavingEntry}
+              loadingText="Registrando entrada..."
+            >
+              <ArrowDownToLine className="h-5 w-5" aria-hidden="true" />
+              <span>Registrar Entrada</span>
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* MODAL: RETIRADA FEFO */}
+      <ModalDialog
+        open={showWithdrawModal}
+        onClose={() => setShowWithdrawModal(false)}
+        title="Registrar Retirada do Estoque (FEFO)"
+        maxWidthClass="max-w-xl"
+        disableClose={isWithdrawing}
+      >
+        <div className="mb-4">
+          <AlertBox tone="info" title="Como funciona a baixa automática (FEFO)">
+            O sistema dá baixa automaticamente nos lotes que vencem primeiro,
+            pulando lotes já vencidos para evitar uso acidental.
+          </AlertBox>
+        </div>
+
+        {withdrawFormError && (
+          <div className="mb-4">
+            <AlertBox tone="error">{withdrawFormError}</AlertBox>
+          </div>
+        )}
+
+        <form onSubmit={handleWithdrawFefo} className="space-y-4">
+          <div>
+            <Label htmlFor="withdraw-item-id" required>
+              Item para retirada
+            </Label>
+            <Select
+              id="withdraw-item-id"
+              value={withdrawItemId}
+              onChange={(e) => setWithdrawItemId(e.target.value)}
+              required
+            >
+              <option value="">Selecione um item...</option>
+              {items.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} — Disponível:{" "}
+                  {formatQuantity(item.usable_quantity, item.default_unit)}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          {selectedWithdrawItem && (
+            <div className="rounded-lg border border-[#147E89]/25 bg-[#EBF7F8]/50 px-4 py-2.5 text-sm font-medium text-[#0A1033] tabular-nums">
+              Saldo utilizável atual:{" "}
+              <strong>
+                {formatQuantity(
+                  selectedWithdrawItem.usable_quantity,
+                  selectedWithdrawItem.default_unit,
+                )}
+              </strong>
+              {selectedWithdrawItem.next_expiry_date && (
+                <>
+                  {" "}
+                  • Próxima validade:{" "}
+                  <strong>
+                    {formatDateOnlyBR(selectedWithdrawItem.next_expiry_date)}
+                  </strong>
                 </>
               )}
             </div>
+          )}
+
+          <div>
+            <Label htmlFor="withdraw-qty" required>
+              Quantidade a retirar{" "}
+              {selectedWithdrawItem ? `(${selectedWithdrawItem.default_unit})` : ""}
+            </Label>
+            <Input
+              id="withdraw-qty"
+              type="text"
+              inputMode="decimal"
+              value={withdrawQuantity}
+              onChange={(e) => setWithdrawQuantity(e.target.value)}
+              placeholder="Ex.: 2"
+              required
+            />
           </div>
-        </div>
-      )}
-    </div>
+
+          <div>
+            <Label htmlFor="withdraw-reason">
+              Destino ou motivo da retirada (opcional)
+            </Label>
+            <Input
+              id="withdraw-reason"
+              type="text"
+              value={withdrawReason}
+              onChange={(e) => setWithdrawReason(e.target.value)}
+              placeholder="Ex.: Uso na cozinha para o almoço / Oficina de artesanato"
+            />
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200/80 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowWithdrawModal(false)}
+              disabled={isWithdrawing}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              isLoading={isWithdrawing}
+              loadingText="Registrando retirada..."
+            >
+              <ArrowUpFromLine className="h-5 w-5" aria-hidden="true" />
+              <span>Confirmar Retirada</span>
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* MODAL: REGISTRAR PERDA POR VENCIMENTO */}
+      <ModalDialog
+        open={Boolean(lossLot && detailData)}
+        onClose={() => setLossLot(null)}
+        title={lossLot ? `Registrar Perda — Lote #${lossLot.id}` : "Registrar Perda"}
+        subtitle={
+          lossLot && detailData
+            ? `Saldo atual do lote: ${formatQuantity(
+                lossLot.current_quantity,
+                detailData.default_unit,
+              )}`
+            : undefined
+        }
+        maxWidthClass="max-w-lg"
+        disableClose={isSubmittingLoss}
+      >
+        {detailError && (
+          <div className="mb-4">
+            <AlertBox tone="error">{detailError}</AlertBox>
+          </div>
+        )}
+
+        <form onSubmit={handleConfirmExpiryLoss} className="space-y-4">
+          <AlertBox tone="error" title="Atenção">
+            Esta ação registra a perda por vencimento e zera o saldo restante deste lote.
+          </AlertBox>
+
+          <div>
+            <Label htmlFor="loss-reason">Observação / motivo (opcional)</Label>
+            <Input
+              id="loss-reason"
+              type="text"
+              value={lossReason}
+              onChange={(e) => setLossReason(e.target.value)}
+              placeholder="Ex.: Descartado por prazo de validade vencido"
+            />
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200/80 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setLossLot(null)}
+              disabled={isSubmittingLoss}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              isLoading={isSubmittingLoss}
+              loadingText="Registrando perda..."
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>Confirmar Perda e Zerar Lote</span>
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* MODAL: AJUSTAR SALDO DO LOTE */}
+      <ModalDialog
+        open={Boolean(adjustLot && detailData)}
+        onClose={() => setAdjustLot(null)}
+        title={adjustLot ? `Ajustar Saldo — Lote #${adjustLot.id}` : "Ajustar Saldo"}
+        subtitle={
+          adjustLot && detailData
+            ? `Saldo atual: ${formatQuantity(
+                adjustLot.current_quantity,
+                detailData.default_unit,
+              )}`
+            : undefined
+        }
+        maxWidthClass="max-w-lg"
+        disableClose={isSubmittingAdjust}
+      >
+        {detailError && (
+          <div className="mb-4">
+            <AlertBox tone="error">{detailError}</AlertBox>
+          </div>
+        )}
+
+        <form onSubmit={handleConfirmAdjustLot} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="adjust-new-qty" required>
+                Novo saldo ({detailData?.default_unit ?? ""})
+              </Label>
+              <Input
+                id="adjust-new-qty"
+                type="text"
+                inputMode="decimal"
+                value={adjustNewQty}
+                onChange={(e) => setAdjustNewQty(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <Label htmlFor="adjust-reason" required>
+                Motivo do ajuste (mín. 3 caracteres)
+              </Label>
+              <Input
+                id="adjust-reason"
+                type="text"
+                value={adjustReason}
+                onChange={(e) => setAdjustReason(e.target.value)}
+                placeholder="Ex.: Conferência física do armário"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200/80 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setAdjustLot(null)}
+              disabled={isSubmittingAdjust}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              isLoading={isSubmittingAdjust}
+              loadingText="Salvando ajuste..."
+            >
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              <span>Salvar Novo Saldo</span>
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
+    </PageTransition>
   );
 }

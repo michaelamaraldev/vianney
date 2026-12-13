@@ -40,6 +40,7 @@ import {
   EmptyState,
   Input,
   Label,
+  PageTransition,
   Select,
   Skeleton,
   StatCard,
@@ -205,7 +206,7 @@ export function ApprovalQueuePage() {
   );
 
   return (
-    <div className="space-y-6 vianney-fade-up">
+    <PageTransition className="space-y-6">
       {/* Cabecalho */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -220,8 +221,8 @@ export function ApprovalQueuePage() {
         </div>
 
         {isTwoStepFlow && (
-          <div className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-950">
-            <GitBranch className="h-5 w-5 shrink-0 text-amber-800" aria-hidden="true" />
+          <div className="inline-flex items-center gap-2 rounded-xl border border-amber-200/90 bg-amber-50/70 px-4 py-2.5 text-sm font-semibold text-amber-950">
+            <GitBranch className="h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
             <span>
               Modo 2 Etapas ativo: 1ª Coordenação → 2ª Financeiro
             </span>
@@ -394,7 +395,7 @@ export function ApprovalQueuePage() {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
+                  <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3.5">Nº</th>
                     <th className="px-4 py-3.5">Data</th>
                     <th className="px-4 py-3.5">Solicitante</th>
@@ -415,17 +416,17 @@ export function ApprovalQueuePage() {
                         key={req.id}
                         className={
                           isUrgent
-                            ? "bg-red-50/40 transition-colors duration-150 hover:bg-red-50/70"
-                            : "transition-colors duration-150 hover:bg-slate-50/80"
+                            ? "bg-red-50/30 transition-colors duration-150 hover:bg-red-50/55"
+                            : "transition-colors duration-150 hover:bg-slate-50/90"
                         }
                       >
-                        <td className="whitespace-nowrap px-4 py-4 font-bold text-[#0A1033] tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-bold text-[#0A1033] tabular-nums">
                           #{req.id}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 text-slate-700 tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-slate-700 tabular-nums">
                           {formatDateBR(req.created_at)}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <p className="font-semibold text-[#0A1033]">
                             {req.requester.full_name}
                           </p>
@@ -435,7 +436,7 @@ export function ApprovalQueuePage() {
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-[#0A1033]">
                               {req.item_name}
@@ -454,13 +455,13 @@ export function ApprovalQueuePage() {
                             )}
                           </p>
                         </td>
-                        <td className="px-4 py-4 text-slate-800">
+                        <td className="px-4 py-3.5 text-slate-800">
                           {req.category.name}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 font-semibold text-[#0A1033] tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-[#0A1033] tabular-nums">
                           {formatCurrencyBRL(req.estimated_total_brl)}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           {isTwoStepFlow ||
                           req.status === "AGUARDANDO_FINANCEIRO" ? (
                             <div className="flex flex-col items-start gap-1">
@@ -482,7 +483,7 @@ export function ApprovalQueuePage() {
                             </Badge>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             {isConfirming ? (
                               <>
@@ -522,7 +523,7 @@ export function ApprovalQueuePage() {
                                   variant="outline"
                                   onClick={() => setConfirmApproveId(req.id)}
                                   disabled={approvingId !== null}
-                                  className="border-emerald-600 px-3.5 py-2 text-sm text-emerald-800 hover:bg-emerald-50"
+                                  className="border-emerald-300 px-3.5 py-2 text-sm text-emerald-800 hover:border-emerald-400 hover:bg-emerald-50/80"
                                 >
                                   <ClipboardCheck
                                     className="h-4 w-4"
@@ -542,7 +543,7 @@ export function ApprovalQueuePage() {
             </div>
 
             {/* Paginacao simples */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50/80 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3.5">
               <p className="text-base font-medium text-slate-700 tabular-nums">
                 Página <strong>{page}</strong> de <strong>{totalPages}</strong>{" "}
                 •{" "}
@@ -585,6 +586,6 @@ export function ApprovalQueuePage() {
         }}
         onCopyRequest={handleCopyRequest}
       />
-    </div>
+    </PageTransition>
   );
 }

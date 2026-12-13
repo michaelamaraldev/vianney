@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { Eye, EyeOff, KeyRound, LogOut } from "lucide-react";
+import { Eye, EyeOff, LogOut } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { toast } from "sonner";
 import { useAuth } from "../contexts/AuthContext";
 import { ApiError } from "../lib/api";
@@ -7,6 +8,8 @@ import { AlertBox, Button, Card, Input, Label } from "../components/ui/primitive
 
 export function ForceChangePasswordPage() {
   const { user, changePassword, logout } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
+
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -49,152 +52,136 @@ export function ForceChangePasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F7FAFB]">
-      {/* Faixa superior institucional de 3px */}
-      <div
-        className="h-[3px] w-full bg-gradient-to-r from-[#1EA7B4] via-[#147E89] to-[#0A1033]"
-        aria-hidden="true"
-      />
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAFAFA] px-4 py-10">
+      <div className="mb-7 flex flex-col items-center">
+        <img
+          src="/vianney-logo.png"
+          alt="Associação de Assistência Social São João Vianney"
+          className="h-16 w-auto object-contain sm:h-20"
+        />
+      </div>
 
-      <main className="flex flex-1 flex-col items-center justify-center px-4 py-10">
-        <div className="mx-auto w-full max-w-lg vianney-fade-up">
-          {/* Identidade discreta no topo */}
-          <div className="mb-5 flex items-center justify-center gap-3">
-            <img
-              src="/vianney-logo.png"
-              alt="Associação de Assistência Social São João Vianney"
-              className="h-11 w-11 rounded-xl border border-slate-200/80 bg-white p-1 object-contain shadow-[0_1px_2px_rgba(10,16,51,0.06)]"
-            />
-            <div className="text-left">
-              <p className="font-display text-base font-bold leading-tight text-[#0A1033]">
-                Pedidos de Compra
-              </p>
-              <p className="text-xs font-medium text-slate-600">
-                Associação de Assistência Social São João Vianney
+      <motion.div
+        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+        animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full max-w-[440px]"
+      >
+        <Card className="p-7 sm:p-8">
+          <div className="mb-6 flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="font-display text-xl font-semibold tracking-tight text-[#0A1033]">
+                Crie sua nova senha
+              </h1>
+              <p className="mt-1 text-sm text-slate-500">
+                Olá, <span className="font-medium text-[#0A1033]">{user?.full_name}</span> ({user?.username}). Escolha uma senha pessoal de pelo menos 6 caracteres para continuar.
               </p>
             </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void logout()}
+              className="min-h-8 shrink-0 px-3 py-1.5 text-xs"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sair</span>
+            </Button>
           </div>
 
-          <Card className="p-7 sm:p-8">
-            <div className="mb-5 flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#EBF7F8] text-[#147E89]">
-                  <KeyRound className="h-6 w-6" aria-hidden="true" />
-                </div>
-                <div>
-                  <h1 className="font-display text-xl font-bold text-[#0A1033]">
-                    Crie sua nova senha pessoal
-                  </h1>
-                  <p className="mt-0.5 text-base text-slate-600">
-                    Olá, <strong className="text-[#0A1033]">{user?.full_name}</strong> ({user?.username})
-                  </p>
-                </div>
-              </div>
-
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void logout()}
-                className="shrink-0 px-3.5 text-sm"
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span>Sair</span>
-              </Button>
-            </div>
-
+          {errorMessage && (
             <div className="mb-5">
-              <AlertBox tone="info" title="Primeiro acesso ou senha redefinida">
-                Para sua segurança, escolha agora uma senha fácil de você lembrar (com pelo menos 6 letras ou números) antes de continuar.
+              <AlertBox tone="error" title="Atenção">
+                {errorMessage}
               </AlertBox>
             </div>
+          )}
 
-            {errorMessage && (
-              <div className="mb-5">
-                <AlertBox tone="error" title="Atenção">
-                  {errorMessage}
-                </AlertBox>
-              </div>
-            )}
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <div>
+              <Label htmlFor="currentPassword" required>
+                Senha provisória (atual)
+              </Label>
+              <Input
+                id="currentPassword"
+                type={showPasswords ? "text" : "password"}
+                autoComplete="current-password"
+                autoFocus
+                placeholder="Digite a senha usada para entrar"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                disabled={isSubmitting}
+              />
+            </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-              <div>
-                <Label htmlFor="currentPassword" required>
-                  Senha provisória (atual)
-                </Label>
-                <Input
-                  id="currentPassword"
-                  type={showPasswords ? "text" : "password"}
-                  autoComplete="current-password"
-                  placeholder="Digite a senha que você acabou de usar para entrar"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  disabled={isSubmitting}
-                />
-              </div>
+            <div>
+              <Label htmlFor="newPassword" required>
+                Nova senha (mínimo 6 caracteres)
+              </Label>
+              <Input
+                id="newPassword"
+                type={showPasswords ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="Escolha sua nova senha"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                disabled={isSubmitting}
+              />
+            </div>
 
-              <div>
-                <Label htmlFor="newPassword" required>
-                  Nova senha (mínimo 6 caracteres)
-                </Label>
-                <Input
-                  id="newPassword"
-                  type={showPasswords ? "text" : "password"}
-                  autoComplete="new-password"
-                  placeholder="Escolha sua nova senha"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  disabled={isSubmitting}
-                />
-              </div>
+            <div>
+              <Label htmlFor="confirmPassword" required>
+                Repita a nova senha
+              </Label>
+              <Input
+                id="confirmPassword"
+                type={showPasswords ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="Digite novamente a nova senha"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                disabled={isSubmitting}
+              />
+            </div>
 
-              <div>
-                <Label htmlFor="confirmPassword" required>
-                  Repita a nova senha
-                </Label>
-                <Input
-                  id="confirmPassword"
-                  type={showPasswords ? "text" : "password"}
-                  autoComplete="new-password"
-                  placeholder="Digite novamente a nova senha"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  disabled={isSubmitting}
-                />
-              </div>
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setShowPasswords((prev) => !prev)}
+                disabled={isSubmitting}
+                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-slate-500 transition-[color,background-color] duration-150 hover:bg-slate-100 hover:text-[#0A1033] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147E89] disabled:opacity-50"
+              >
+                {showPasswords ? (
+                  <>
+                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Ocultar senhas</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Mostrar senhas</span>
+                  </>
+                )}
+              </button>
+            </div>
 
-              <div className="pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowPasswords((prev) => !prev)}
-                  className="w-full"
-                >
-                  {showPasswords ? (
-                    <>
-                      <EyeOff className="h-5 w-5" aria-hidden="true" />
-                      <span>Ocultar senhas digitadas</span>
-                    </>
-                  ) : (
-                    <>
-                      <Eye className="h-5 w-5" aria-hidden="true" />
-                      <span>Mostrar senhas digitadas para conferir</span>
-                    </>
-                  )}
-                </Button>
-              </div>
-
+            <div className="pt-1">
               <Button
                 type="submit"
-                className="w-full min-h-12 text-base"
+                className="min-h-11 w-full"
                 isLoading={isSubmitting}
                 loadingText="Salvando nova senha..."
               >
                 <span>Salvar nova senha e entrar</span>
               </Button>
-            </form>
-          </Card>
-        </div>
-      </main>
+            </div>
+          </form>
+        </Card>
+      </motion.div>
+
+      <footer className="mt-8 text-center text-xs text-slate-400">
+        Associação de Assistência Social São João Vianney · Desde 1957 · Campinas - SP
+      </footer>
     </div>
   );
 }

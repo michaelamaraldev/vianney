@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -39,6 +40,7 @@ import {
   EmptyState,
   Input,
   Label,
+  PageTransition,
   Select,
   Skeleton,
   StatCard,
@@ -86,7 +88,7 @@ function getContextualAction(status: RequestStatus) {
       icon: UserCheck,
       variant: "outline" as const,
       className:
-        "border-emerald-600 px-4 py-2 text-sm text-emerald-800 hover:bg-emerald-50",
+        "border-emerald-300 px-4 py-2 text-sm text-emerald-800 hover:border-emerald-400 hover:bg-emerald-50/80",
     };
   }
   return {
@@ -193,7 +195,7 @@ export function BuyerQueuePage() {
   );
 
   return (
-    <div className="space-y-6 vianney-fade-up">
+    <PageTransition className="space-y-6">
       {/* Cabecalho */}
       <div>
         <h1 className="font-display text-2xl font-bold text-[#0A1033]">
@@ -231,7 +233,7 @@ export function BuyerQueuePage() {
       <div
         role="group"
         aria-label="Filtrar etapa da fila de compras"
-        className="flex flex-wrap gap-2"
+        className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/75 p-1"
       >
         {BUYER_TABS.map((tab) => {
           const isActive = statusTab === tab.value;
@@ -245,13 +247,21 @@ export function BuyerQueuePage() {
                 setPage(1);
               }}
               className={cn(
-                "inline-flex min-h-11 items-center justify-center rounded-lg border px-4 py-2 text-sm font-semibold transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147E89] focus-visible:ring-offset-2",
+                "relative inline-flex min-h-9 items-center justify-center rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147E89] focus-visible:ring-offset-1",
                 isActive
-                  ? "border-[#147E89] bg-[#147E89] text-white shadow-sm"
-                  : "border-slate-300 bg-white text-[#0A1033] hover:border-slate-400 hover:bg-slate-50",
+                  ? "text-[#0A1033]"
+                  : "text-slate-600 hover:text-[#0A1033]",
               )}
             >
-              {tab.label}
+              {isActive && (
+                <motion.span
+                  layoutId="buyer-filter-indicator"
+                  transition={{ type: "spring", stiffness: 460, damping: 35 }}
+                  className="absolute inset-0 rounded-lg border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="relative z-10">{tab.label}</span>
             </button>
           );
         })}
@@ -375,7 +385,7 @@ export function BuyerQueuePage() {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
+                  <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3.5">Nº</th>
                     <th className="px-4 py-3.5">Data</th>
                     <th className="px-4 py-3.5">Solicitante</th>
@@ -397,17 +407,17 @@ export function BuyerQueuePage() {
                         key={req.id}
                         className={
                           isUrgent
-                            ? "bg-red-50/40 transition-colors duration-150 hover:bg-red-50/70"
-                            : "transition-colors duration-150 hover:bg-slate-50/80"
+                            ? "bg-red-50/30 transition-colors duration-150 hover:bg-red-50/55"
+                            : "transition-colors duration-150 hover:bg-slate-50/90"
                         }
                       >
-                        <td className="whitespace-nowrap px-4 py-4 font-bold text-[#0A1033] tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-bold text-[#0A1033] tabular-nums">
                           #{req.id}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 text-slate-700 tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-slate-700 tabular-nums">
                           {formatDateBR(req.created_at)}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <p className="font-semibold text-[#0A1033]">
                             {req.requester.full_name}
                           </p>
@@ -417,7 +427,7 @@ export function BuyerQueuePage() {
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-[#0A1033]">
                               {req.item_name}
@@ -437,10 +447,10 @@ export function BuyerQueuePage() {
                             )}
                           </p>
                         </td>
-                        <td className="px-4 py-4 text-slate-800">
+                        <td className="px-4 py-3.5 text-slate-800">
                           {req.category.name}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3.5 tabular-nums">
                           {req.paid_total_brl !== null ? (
                             <div>
                               <p className="font-bold text-emerald-800 tabular-nums">
@@ -463,12 +473,12 @@ export function BuyerQueuePage() {
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <Badge tone={STATUS_TONES[req.status]}>
                             {STATUS_LABELS[req.status]}
                           </Badge>
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             <Button
                               type="button"
@@ -492,7 +502,7 @@ export function BuyerQueuePage() {
             </div>
 
             {/* Paginacao simples */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50/80 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3.5">
               <p className="text-base font-medium text-slate-700 tabular-nums">
                 Página <strong>{page}</strong> de <strong>{totalPages}</strong>{" "}
                 •{" "}
@@ -535,6 +545,6 @@ export function BuyerQueuePage() {
         }}
         onCopyRequest={handleCopyRequest}
       />
-    </div>
+    </PageTransition>
   );
 }

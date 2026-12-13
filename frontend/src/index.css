@@ -3,31 +3,33 @@
 @import "@fontsource-variable/inter";
 
 :root {
-  /* Paleta Institucional — Associação São João Vianney */
-  --vianney-canvas: #F7FAFB;
+  /* Paleta Institucional Clean — Associação São João Vianney */
+  --vianney-canvas: #FAFAFA;
   --vianney-surface: #FFFFFF;
   --vianney-navy: #0A1033;
   --vianney-navy-hover: #141D4D;
   --vianney-teal: #1EA7B4;
   --vianney-teal-action: #147E89;
-  --vianney-teal-action-hover: #0F6872;
+  --vianney-teal-action-hover: #0F6B75;
   --vianney-teal-soft: #EBF7F8;
   --vianney-border: #E2E8F0;
 
   /* Sombras sutis de elevação */
-  --shadow-card:
-    0 1px 2px rgba(10, 16, 51, 0.04),
-    0 4px 12px -2px rgba(10, 16, 51, 0.05);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-card-hover:
-    0 2px 4px rgba(10, 16, 51, 0.05),
-    0 10px 24px -6px rgba(10, 16, 51, 0.09);
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 6px 16px -4px rgba(15, 23, 42, 0.07);
   --shadow-modal:
-    0 4px 12px rgba(10, 16, 51, 0.08),
-    0 24px 48px -12px rgba(10, 16, 51, 0.22);
+    0 4px 12px rgba(15, 23, 42, 0.06),
+    0 24px 48px -12px rgba(15, 23, 42, 0.16);
+  --shadow-drawer:
+    -1px 0 3px rgba(15, 23, 42, 0.04),
+    -8px 0 28px -6px rgba(15, 23, 42, 0.1);
 
   /* Curvas de movimento */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
@@ -43,6 +45,8 @@
       Roboto,
       sans-serif;
     text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
@@ -61,7 +65,7 @@
       "Inter Variable",
       system-ui,
       sans-serif;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.018em;
   }
 
   button:not(:disabled),
@@ -93,11 +97,15 @@
   box-shadow: var(--shadow-modal);
 }
 
+.vianney-shadow-drawer {
+  box-shadow: var(--shadow-drawer);
+}
+
 /* Animações GPU-only (transform + opacity apenas; nunca scale(0)) */
 @keyframes vianney-fade-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -135,15 +143,15 @@
 }
 
 .vianney-fade-up {
-  animation: vianney-fade-up 220ms var(--ease-out) both;
+  animation: vianney-fade-up 200ms var(--ease-out) both;
 }
 
 .vianney-modal-in {
-  animation: vianney-modal-in 210ms var(--ease-out) both;
+  animation: vianney-modal-in 200ms var(--ease-out) both;
 }
 
 .vianney-backdrop-in {
-  animation: vianney-backdrop-in 180ms var(--ease-out) both;
+  animation: vianney-backdrop-in 160ms var(--ease-out) both;
 }
 
 .vianney-shimmer {

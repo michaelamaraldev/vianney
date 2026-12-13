@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { motion } from "motion/react";
 import { toast } from "sonner";
 import {
   Building2,
@@ -12,11 +13,11 @@ import {
   Settings,
   ShieldCheck,
   Users,
-  X,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { api, ApiError } from "../lib/api";
 import { formatCurrencyBRL } from "../lib/formatters";
+import { cn } from "../lib/utils";
 import {
   ROLE_LABELS,
   type AdminUser,
@@ -34,6 +35,8 @@ import {
   EmptyState,
   Input,
   Label,
+  ModalDialog,
+  PageTransition,
   Select,
   Skeleton,
   Textarea,
@@ -208,43 +211,6 @@ export function AdminPage() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
-
-  // Fechar modais com tecla Escape quando não houver requisição em andamento
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      if (isSavingUser || isUpdatingUser || isResettingPassword || isSavingCategory || isSavingDepartment) {
-        return;
-      }
-      if (tempPasswordModal) {
-        setTempPasswordModal(null);
-      } else if (resetTargetUser) {
-        setResetTargetUser(null);
-      } else if (editingUser) {
-        setEditingUser(null);
-      } else if (showCreateUserModal) {
-        setShowCreateUserModal(false);
-      } else if (showCategoryModal) {
-        setShowCategoryModal(false);
-      } else if (showDepartmentModal) {
-        setShowDepartmentModal(false);
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [
-    tempPasswordModal,
-    resetTargetUser,
-    editingUser,
-    showCreateUserModal,
-    showCategoryModal,
-    showDepartmentModal,
-    isSavingUser,
-    isUpdatingUser,
-    isResettingPassword,
-    isSavingCategory,
-    isSavingDepartment,
-  ]);
 
   function toggleRoleInList(list: Role[], role: Role): Role[] {
     return list.includes(role) ? list.filter((r) => r !== role) : [...list, role];
@@ -686,7 +652,7 @@ export function AdminPage() {
   const departmentsEnabledInSystem = sessionSettings?.enable_departments ?? enableDepartments;
 
   return (
-    <div className="space-y-6 vianney-fade-up">
+    <PageTransition className="space-y-6">
       {/* Cabeçalho */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -733,12 +699,12 @@ export function AdminPage() {
         </AlertBox>
       )}
 
-      {/* Abas internas grandes e claras (exibidas para ADMIN) */}
+      {/* Abas internas segmentadas com indicador deslizante (exibidas para ADMIN) */}
       {isAdmin && (
         <div
           role="tablist"
           aria-label="Seções de administração"
-          className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+          className="grid gap-1 rounded-xl border border-slate-200/80 bg-slate-100/75 p-1 sm:grid-cols-2 lg:grid-cols-4"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -753,26 +719,39 @@ export function AdminPage() {
                   setActiveTab(tab.id);
                   setSuccessMessage(null);
                 }}
-                className={`flex min-h-14 items-center justify-between gap-3 rounded-xl border-2 px-4 py-3 text-left text-base font-bold transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147E89] ${
+                className={cn(
+                  "relative flex min-h-11 items-center justify-between gap-2.5 rounded-lg px-3.5 py-2 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147E89] focus-visible:ring-offset-1",
                   isActive
-                    ? "border-[#147E89] bg-[#EBF7F8] text-[#0A1033] shadow-sm"
-                    : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-                }`}
+                    ? "text-[#0A1033]"
+                    : "text-slate-600 hover:text-[#0A1033]",
+                )}
               >
-                <span className="flex items-center gap-2.5">
-                  <Icon
-                    className={`h-5 w-5 shrink-0 ${isActive ? "text-[#147E89]" : "text-slate-500"}`}
+                {isActive && (
+                  <motion.span
+                    layoutId="admin-tab-indicator"
+                    transition={{ type: "spring", stiffness: 460, damping: 35 }}
+                    className="absolute inset-0 rounded-lg border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
                     aria-hidden="true"
                   />
-                  <span>{tab.label}</span>
+                )}
+                <span className="relative z-10 flex min-w-0 items-center gap-2">
+                  <Icon
+                    className={cn(
+                      "h-4 w-4 shrink-0 transition-colors duration-150",
+                      isActive ? "text-[#147E89]" : "text-slate-400",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{tab.label}</span>
                 </span>
                 {typeof tab.count === "number" && (
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums ${
+                    className={cn(
+                      "relative z-10 shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums transition-colors duration-150",
                       isActive
-                        ? "bg-[#147E89] text-white"
-                        : "bg-slate-100 text-slate-700"
-                    }`}
+                        ? "bg-[#EBF7F8] text-[#0F6B75]"
+                        : "bg-slate-200/70 text-slate-600",
+                    )}
                   >
                     {tab.count}
                   </span>
@@ -825,13 +804,13 @@ export function AdminPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-base">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
-                        <th className="px-4 py-3">Nome</th>
-                        <th className="px-4 py-3">Login</th>
-                        <th className="px-4 py-3">Setor</th>
-                        <th className="px-4 py-3">Papéis</th>
-                        <th className="px-4 py-3">Situação</th>
-                        <th className="px-4 py-3 text-right">Ações</th>
+                      <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        <th className="px-4 py-3.5">Nome</th>
+                        <th className="px-4 py-3.5">Login</th>
+                        <th className="px-4 py-3.5">Setor</th>
+                        <th className="px-4 py-3.5">Papéis</th>
+                        <th className="px-4 py-3.5">Situação</th>
+                        <th className="px-4 py-3.5 text-right">Ações</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200/80">
@@ -840,8 +819,8 @@ export function AdminPage() {
                           key={u.id}
                           className={
                             u.is_active
-                              ? "bg-white transition-colors duration-150 hover:bg-slate-50/80"
-                              : "bg-slate-50/70 text-slate-500"
+                              ? "bg-white transition-colors duration-150 hover:bg-slate-50/90"
+                              : "bg-slate-50/70 text-slate-500 transition-colors duration-150 hover:bg-slate-100/70"
                           }
                         >
                           <td className="px-4 py-3.5 align-top">
@@ -948,11 +927,11 @@ export function AdminPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-base">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
-                        <th className="px-4 py-3">Ordem</th>
-                        <th className="px-4 py-3">Nome e Descrição</th>
-                        <th className="px-4 py-3">Situação</th>
-                        <th className="px-4 py-3 text-right">Ações</th>
+                      <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        <th className="px-4 py-3.5">Ordem</th>
+                        <th className="px-4 py-3.5">Nome e Descrição</th>
+                        <th className="px-4 py-3.5">Situação</th>
+                        <th className="px-4 py-3.5 text-right">Ações</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200/80">
@@ -961,8 +940,8 @@ export function AdminPage() {
                           key={cat.id}
                           className={
                             cat.is_active
-                              ? "bg-white transition-colors duration-150 hover:bg-slate-50/80"
-                              : "bg-slate-50/70 text-slate-500"
+                              ? "bg-white transition-colors duration-150 hover:bg-slate-50/90"
+                              : "bg-slate-50/70 text-slate-500 transition-colors duration-150 hover:bg-slate-100/70"
                           }
                         >
                           <td className="px-4 py-3.5 font-mono font-semibold text-slate-700 tabular-nums">
@@ -1061,10 +1040,10 @@ export function AdminPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-base">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
-                        <th className="px-4 py-3">Nome do Departamento</th>
-                        <th className="px-4 py-3">Situação</th>
-                        <th className="px-4 py-3 text-right">Ações</th>
+                      <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        <th className="px-4 py-3.5">Nome do Departamento</th>
+                        <th className="px-4 py-3.5">Situação</th>
+                        <th className="px-4 py-3.5 text-right">Ações</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200/80">
@@ -1073,8 +1052,8 @@ export function AdminPage() {
                           key={dept.id}
                           className={
                             dept.is_active
-                              ? "bg-white transition-colors duration-150 hover:bg-slate-50/80"
-                              : "bg-slate-50/70 text-slate-500"
+                              ? "bg-white transition-colors duration-150 hover:bg-slate-50/90"
+                              : "bg-slate-50/70 text-slate-500 transition-colors duration-150 hover:bg-slate-100/70"
                           }
                         >
                           <td className="px-4 py-3.5 font-bold text-[#0A1033]">
@@ -1194,16 +1173,16 @@ export function AdminPage() {
                   </p>
                 </div>
 
-                <div className="rounded-xl border-2 border-slate-200 bg-slate-50 p-4">
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4">
                   <label className="flex cursor-pointer items-start gap-3.5">
                     <input
                       type="checkbox"
                       checked={enableDepartments}
                       onChange={(e) => setEnableDepartments(e.target.checked)}
-                      className="mt-1 h-6 w-6 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600"
+                      className="mt-1 h-5 w-5 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600"
                     />
                     <span>
-                      <span className="block text-base font-bold text-slate-900">
+                      <span className="block text-base font-semibold text-[#0A1033]">
                         Exibir campo de Setor / Departamento nos pedidos e relatórios
                       </span>
                       <span className="mt-0.5 block text-sm text-slate-600">
@@ -1213,16 +1192,16 @@ export function AdminPage() {
                   </label>
                 </div>
 
-                <div className="rounded-xl border-2 border-slate-200 bg-slate-50 p-4">
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4">
                   <label className="flex cursor-pointer items-start gap-3.5">
                     <input
                       type="checkbox"
                       checked={enableStock}
                       onChange={(e) => setEnableStock(e.target.checked)}
-                      className="mt-1 h-6 w-6 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600"
+                      className="mt-1 h-5 w-5 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600"
                     />
                     <span>
-                      <span className="block text-base font-bold text-slate-900">
+                      <span className="block text-base font-semibold text-[#0A1033]">
                         Ativar Controle de Estoque com Validade
                       </span>
                       <span className="mt-0.5 block text-sm text-slate-600">
@@ -1275,642 +1254,532 @@ export function AdminPage() {
       )}
 
       {/* MODAL: NOVO USUÁRIO */}
-      {showCreateUserModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-new-user-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
-        >
-          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
-            <div className="mb-5 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2 id="modal-new-user-title" className="font-display text-xl font-bold text-[#0A1033]">
-                Cadastrar Novo Usuário
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowCreateUserModal(false)}
-                disabled={isSavingUser}
-                aria-label="Fechar janela"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
-              >
-                <X className="h-6 w-6" />
-              </button>
+      <ModalDialog
+        open={showCreateUserModal}
+        onClose={() => setShowCreateUserModal(false)}
+        title="Cadastrar Novo Usuário"
+        maxWidthClass="max-w-2xl"
+        disableClose={isSavingUser}
+      >
+        {userFormError && (
+          <div className="mb-4">
+            <AlertBox tone="error">{userFormError}</AlertBox>
+          </div>
+        )}
+
+        <form onSubmit={handleCreateUser} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="new-user-fullname" required>
+                Nome completo
+              </Label>
+              <Input
+                id="new-user-fullname"
+                type="text"
+                value={newFullName}
+                onChange={(e) => setNewFullName(e.target.value)}
+                placeholder="Ex.: João da Silva"
+                required
+              />
             </div>
 
-            {userFormError && (
-              <div className="mb-4">
-                <AlertBox tone="error">{userFormError}</AlertBox>
-              </div>
-            )}
-
-            <form onSubmit={handleCreateUser} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="new-user-fullname" required>
-                    Nome completo
-                  </Label>
-                  <Input
-                    id="new-user-fullname"
-                    type="text"
-                    value={newFullName}
-                    onChange={(e) => setNewFullName(e.target.value)}
-                    placeholder="Ex.: João da Silva"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="new-user-username" required>
-                    Login curto
-                  </Label>
-                  <Input
-                    id="new-user-username"
-                    type="text"
-                    value={newUsername}
-                    onChange={(e) => setNewUsername(e.target.value)}
-                    placeholder="Ex.: joao.silva"
-                    autoComplete="off"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="new-user-email">E-mail (opcional)</Label>
-                  <Input
-                    id="new-user-email"
-                    type="email"
-                    value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
-                    placeholder="joao@associacao.org.br"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="new-user-dept">Setor / Departamento (opcional)</Label>
-                  <Select
-                    id="new-user-dept"
-                    value={newDepartmentId}
-                    onChange={(e) => setNewDepartmentId(e.target.value)}
-                  >
-                    <option value="">Sem setor definido</option>
-                    {activeDepartments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              </div>
-
-              <div>
-                <Label required>Papéis no sistema</Label>
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {ALL_ROLES.map((role) => {
-                    const checked = newRoles.includes(role);
-                    return (
-                      <label
-                        key={role}
-                        className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 transition-colors ${
-                          checked
-                            ? "border-teal-700 bg-teal-50"
-                            : "border-slate-200 bg-white hover:bg-slate-50"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => setNewRoles((prev) => toggleRoleInList(prev, role))}
-                          className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600"
-                        />
-                        <span>
-                          <span className="block text-base font-bold text-slate-900">
-                            {ROLE_LABELS[role]}
-                          </span>
-                          <span className="block text-sm text-slate-600">
-                            {ROLE_DESCRIPTIONS[role]}
-                          </span>
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <Label htmlFor="new-user-temp-pass">
-                  Senha temporária (opcional)
-                </Label>
-                <Input
-                  id="new-user-temp-pass"
-                  type="text"
-                  value={newTempPassword}
-                  onChange={(e) => setNewTempPassword(e.target.value)}
-                  placeholder="Deixe em branco para gerar automaticamente"
-                  autoComplete="off"
-                />
-                <p className="mt-1 text-sm text-slate-600">
-                  No primeiro acesso, o sistema pedirá para a pessoa escolher a própria senha.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowCreateUserModal(false)}
-                  disabled={isSavingUser}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  isLoading={isSavingUser}
-                  loadingText="Cadastrando..."
-                >
-                  Cadastrar Usuário
-                </Button>
-              </div>
-            </form>
+            <div>
+              <Label htmlFor="new-user-username" required>
+                Login curto
+              </Label>
+              <Input
+                id="new-user-username"
+                type="text"
+                value={newUsername}
+                onChange={(e) => setNewUsername(e.target.value)}
+                placeholder="Ex.: joao.silva"
+                autoComplete="off"
+                required
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="new-user-email">E-mail (opcional)</Label>
+              <Input
+                id="new-user-email"
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="joao@associacao.org.br"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="new-user-dept">Setor / Departamento (opcional)</Label>
+              <Select
+                id="new-user-dept"
+                value={newDepartmentId}
+                onChange={(e) => setNewDepartmentId(e.target.value)}
+              >
+                <option value="">Sem setor definido</option>
+                {activeDepartments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+
+          <div>
+            <Label required>Papéis no sistema</Label>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {ALL_ROLES.map((role) => {
+                const checked = newRoles.includes(role);
+                return (
+                  <label
+                    key={role}
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors duration-150 ${
+                      checked
+                        ? "border-[#147E89] bg-[#EBF7F8]/60 ring-1 ring-[#147E89]/20"
+                        : "border-slate-200/80 bg-white hover:bg-slate-50/90"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => setNewRoles((prev) => toggleRoleInList(prev, role))}
+                      className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600"
+                    />
+                    <span>
+                      <span className="block text-base font-semibold text-[#0A1033]">
+                        {ROLE_LABELS[role]}
+                      </span>
+                      <span className="block text-sm text-slate-600">
+                        {ROLE_DESCRIPTIONS[role]}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="new-user-temp-pass">
+              Senha temporária (opcional)
+            </Label>
+            <Input
+              id="new-user-temp-pass"
+              type="text"
+              value={newTempPassword}
+              onChange={(e) => setNewTempPassword(e.target.value)}
+              placeholder="Deixe em branco para gerar automaticamente"
+              autoComplete="off"
+            />
+            <p className="mt-1 text-sm text-slate-600">
+              No primeiro acesso, o sistema pedirá para a pessoa escolher a própria senha.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200/80 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowCreateUserModal(false)}
+              disabled={isSavingUser}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              isLoading={isSavingUser}
+              loadingText="Cadastrando..."
+            >
+              Cadastrar Usuário
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* MODAL: EDITAR USUÁRIO */}
-      {editingUser && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-edit-user-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
-        >
-          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
-            <div className="mb-5 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <div>
-                <h2 id="modal-edit-user-title" className="font-display text-xl font-bold text-[#0A1033]">
-                  Editar Usuário
-                </h2>
-                <p className="text-sm text-slate-600">
-                  Login: <span className="font-mono font-semibold">{editingUser.username}</span>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingUser(null)}
-                disabled={isUpdatingUser}
-                aria-label="Fechar janela"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
-              >
-                <X className="h-6 w-6" />
-              </button>
+      <ModalDialog
+        open={Boolean(editingUser)}
+        onClose={() => setEditingUser(null)}
+        title="Editar Usuário"
+        subtitle={editingUser ? `Login: ${editingUser.username}` : undefined}
+        maxWidthClass="max-w-2xl"
+        disableClose={isUpdatingUser}
+      >
+        {editUserError && (
+          <div className="mb-4">
+            <AlertBox tone="error">{editUserError}</AlertBox>
+          </div>
+        )}
+
+        <form onSubmit={handleUpdateUser} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="edit-user-fullname" required>
+                Nome completo
+              </Label>
+              <Input
+                id="edit-user-fullname"
+                type="text"
+                value={editFullName}
+                onChange={(e) => setEditFullName(e.target.value)}
+                required
+              />
             </div>
 
-            {editUserError && (
-              <div className="mb-4">
-                <AlertBox tone="error">{editUserError}</AlertBox>
-              </div>
-            )}
-
-            <form onSubmit={handleUpdateUser} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="edit-user-fullname" required>
-                    Nome completo
-                  </Label>
-                  <Input
-                    id="edit-user-fullname"
-                    type="text"
-                    value={editFullName}
-                    onChange={(e) => setEditFullName(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="edit-user-email">E-mail (opcional)</Label>
-                  <Input
-                    id="edit-user-email"
-                    type="email"
-                    value={editEmail}
-                    onChange={(e) => setEditEmail(e.target.value)}
-                    placeholder="nome@associacao.org.br"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <Label htmlFor="edit-user-dept">Setor / Departamento</Label>
-                <Select
-                  id="edit-user-dept"
-                  value={editDepartmentId}
-                  onChange={(e) => setEditDepartmentId(e.target.value)}
-                >
-                  <option value="">Sem setor definido</option>
-                  {departments.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                      {!d.is_active ? " (Inativo)" : ""}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-
-              <div>
-                <Label required>Papéis no sistema</Label>
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {ALL_ROLES.map((role) => {
-                    const checked = editRoles.includes(role);
-                    return (
-                      <label
-                        key={role}
-                        className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 transition-colors ${
-                          checked
-                            ? "border-teal-700 bg-teal-50"
-                            : "border-slate-200 bg-white hover:bg-slate-50"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => setEditRoles((prev) => toggleRoleInList(prev, role))}
-                          className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600"
-                        />
-                        <span>
-                          <span className="block text-base font-bold text-slate-900">
-                            {ROLE_LABELS[role]}
-                          </span>
-                          <span className="block text-sm text-slate-600">
-                            {ROLE_DESCRIPTIONS[role]}
-                          </span>
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="rounded-xl border-2 border-slate-200 bg-slate-50 p-4">
-                <label className="flex cursor-pointer items-start gap-3.5">
-                  <input
-                    type="checkbox"
-                    checked={editIsActive}
-                    disabled={editingUser.id === currentUser?.id}
-                    onChange={(e) => setEditIsActive(e.target.checked)}
-                    className="mt-1 h-6 w-6 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600 disabled:opacity-50"
-                  />
-                  <span>
-                    <span className="block text-base font-bold text-slate-900">
-                      Usuário ativo (pode entrar no sistema)
-                    </span>
-                    <span className="block text-sm text-slate-600">
-                      {editingUser.id === currentUser?.id
-                        ? "Você não pode desativar sua própria conta enquanto estiver conectado."
-                        : "Desmarque para bloquear o acesso desta pessoa sem apagar o histórico de pedidos dela."}
-                    </span>
-                  </span>
-                </label>
-              </div>
-
-              <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setEditingUser(null)}
-                  disabled={isUpdatingUser}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  isLoading={isUpdatingUser}
-                  loadingText="Salvando..."
-                >
-                  Salvar Alterações
-                </Button>
-              </div>
-            </form>
+            <div>
+              <Label htmlFor="edit-user-email">E-mail (opcional)</Label>
+              <Input
+                id="edit-user-email"
+                type="email"
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+                placeholder="nome@associacao.org.br"
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div>
+            <Label htmlFor="edit-user-dept">Setor / Departamento</Label>
+            <Select
+              id="edit-user-dept"
+              value={editDepartmentId}
+              onChange={(e) => setEditDepartmentId(e.target.value)}
+            >
+              <option value="">Sem setor definido</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                  {!d.is_active ? " (Inativo)" : ""}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div>
+            <Label required>Papéis no sistema</Label>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {ALL_ROLES.map((role) => {
+                const checked = editRoles.includes(role);
+                return (
+                  <label
+                    key={role}
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors duration-150 ${
+                      checked
+                        ? "border-[#147E89] bg-[#EBF7F8]/60 ring-1 ring-[#147E89]/20"
+                        : "border-slate-200/80 bg-white hover:bg-slate-50/90"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => setEditRoles((prev) => toggleRoleInList(prev, role))}
+                      className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600"
+                    />
+                    <span>
+                      <span className="block text-base font-semibold text-[#0A1033]">
+                        {ROLE_LABELS[role]}
+                      </span>
+                      <span className="block text-sm text-slate-600">
+                        {ROLE_DESCRIPTIONS[role]}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4">
+            <label className="flex cursor-pointer items-start gap-3.5">
+              <input
+                type="checkbox"
+                checked={editIsActive}
+                disabled={editingUser?.id === currentUser?.id}
+                onChange={(e) => setEditIsActive(e.target.checked)}
+                className="mt-1 h-5 w-5 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600 disabled:opacity-50"
+              />
+              <span>
+                <span className="block text-base font-semibold text-[#0A1033]">
+                  Usuário ativo (pode entrar no sistema)
+                </span>
+                <span className="block text-sm text-slate-600">
+                  {editingUser?.id === currentUser?.id
+                    ? "Você não pode desativar sua própria conta enquanto estiver conectado."
+                    : "Desmarque para bloquear o acesso desta pessoa sem apagar o histórico de pedidos dela."}
+                </span>
+              </span>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200/80 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setEditingUser(null)}
+              disabled={isUpdatingUser}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              isLoading={isUpdatingUser}
+              loadingText="Salvando..."
+            >
+              Salvar Alterações
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* MODAL: CONFIRMAR REDEFINIÇÃO DE SENHA */}
-      {resetTargetUser && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-reset-pass-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
-        >
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
-            <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2 id="modal-reset-pass-title" className="font-display text-xl font-bold text-[#0A1033]">
-                Redefinir Senha
-              </h2>
-              <button
-                type="button"
-                onClick={() => setResetTargetUser(null)}
-                disabled={isResettingPassword}
-                aria-label="Fechar janela"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
-              >
-                <X className="h-6 w-6" />
-              </button>
-            </div>
-
-            {resetError && (
-              <div className="mb-4">
-                <AlertBox tone="error">{resetError}</AlertBox>
-              </div>
-            )}
-
-            <form onSubmit={handleConfirmResetPassword} className="space-y-4">
-              <p className="text-base text-slate-700">
-                Você está prestes a criar uma nova senha temporária para{" "}
-                <strong className="text-slate-900">{resetTargetUser.full_name}</strong> (login:{" "}
-                <span className="font-mono font-semibold">{resetTargetUser.username}</span>).
-                Qualquer sessão aberta dessa pessoa será encerrada.
-              </p>
-
-              <div>
-                <Label htmlFor="reset-temp-password">
-                  Nova senha temporária (opcional)
-                </Label>
-                <Input
-                  id="reset-temp-password"
-                  type="text"
-                  value={resetCustomPassword}
-                  onChange={(e) => setResetCustomPassword(e.target.value)}
-                  placeholder="Deixe em branco para gerar automaticamente"
-                  autoComplete="off"
-                />
-              </div>
-
-              <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setResetTargetUser(null)}
-                  disabled={isResettingPassword}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  isLoading={isResettingPassword}
-                  loadingText="Gerando senha..."
-                >
-                  <KeyRound className="h-5 w-5" aria-hidden="true" />
-                  <span>Gerar Nova Senha</span>
-                </Button>
-              </div>
-            </form>
+      <ModalDialog
+        open={Boolean(resetTargetUser)}
+        onClose={() => setResetTargetUser(null)}
+        title="Redefinir Senha"
+        maxWidthClass="max-w-lg"
+        disableClose={isResettingPassword}
+      >
+        {resetError && (
+          <div className="mb-4">
+            <AlertBox tone="error">{resetError}</AlertBox>
           </div>
-        </div>
-      )}
+        )}
+
+        <form onSubmit={handleConfirmResetPassword} className="space-y-4">
+          {resetTargetUser && (
+            <p className="text-base text-slate-700">
+              Você está prestes a criar uma nova senha temporária para{" "}
+              <strong className="text-[#0A1033]">{resetTargetUser.full_name}</strong> (login:{" "}
+              <span className="font-mono font-semibold">{resetTargetUser.username}</span>).
+              Qualquer sessão aberta dessa pessoa será encerrada.
+            </p>
+          )}
+
+          <div>
+            <Label htmlFor="reset-temp-password">
+              Nova senha temporária (opcional)
+            </Label>
+            <Input
+              id="reset-temp-password"
+              type="text"
+              value={resetCustomPassword}
+              onChange={(e) => setResetCustomPassword(e.target.value)}
+              placeholder="Deixe em branco para gerar automaticamente"
+              autoComplete="off"
+            />
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200/80 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setResetTargetUser(null)}
+              disabled={isResettingPassword}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              isLoading={isResettingPassword}
+              loadingText="Gerando senha..."
+            >
+              <KeyRound className="h-5 w-5" aria-hidden="true" />
+              <span>Gerar Nova Senha</span>
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* MODAL DESTACADO: SENHA TEMPORÁRIA GERADA */}
-      {tempPasswordModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-temp-pass-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/60 p-4 backdrop-blur-[2px] vianney-backdrop-in"
-        >
-          <div className="w-full max-w-lg rounded-2xl border-2 border-emerald-500 bg-white p-6 vianney-shadow-modal vianney-modal-in">
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <Badge tone="green">Senha Temporária Pronta</Badge>
-                <h2
-                  id="modal-temp-pass-title"
-                  className="mt-2 font-display text-xl font-bold text-[#0A1033]"
-                >
-                  {tempPasswordModal.title}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTempPasswordModal(null)}
-                aria-label="Fechar janela"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
-              >
-                <X className="h-6 w-6" />
-              </button>
+      <ModalDialog
+        open={Boolean(tempPasswordModal)}
+        onClose={() => setTempPasswordModal(null)}
+        title={tempPasswordModal?.title ?? "Senha Temporária Pronta"}
+        maxWidthClass="max-w-lg"
+      >
+        {tempPasswordModal && (
+          <div className="space-y-4">
+            <div>
+              <Badge tone="green">Senha Temporária Pronta</Badge>
             </div>
 
-            <div className="space-y-4">
-              <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-base text-amber-950">
-                <p className="font-semibold">
-                  Pessoa: <span className="font-bold">{tempPasswordModal.fullName}</span>
-                </p>
-                <p className="mt-1">
-                  Login:{" "}
-                  <span className="font-mono font-bold">{tempPasswordModal.username}</span>
-                </p>
-                <div className="mt-3 rounded-lg border-2 border-emerald-400 bg-white px-4 py-3 text-center">
-                  <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-                    Senha temporária
-                  </p>
-                  <p className="mt-1 select-all font-mono text-2xl font-extrabold tracking-wider text-emerald-900">
-                    {tempPasswordModal.temporaryPassword}
-                  </p>
-                </div>
-              </div>
-
-              <p className="text-base font-medium text-slate-700">
-                Passe esta senha para a pessoa. No primeiro acesso ela escolherá a própria senha.
+            <div className="rounded-xl border border-amber-200/90 bg-amber-50/60 p-4 text-base text-amber-950">
+              <p className="font-semibold">
+                Pessoa: <span className="font-bold">{tempPasswordModal.fullName}</span>
               </p>
-
-              <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={() => void handleCopyPassword(tempPasswordModal.temporaryPassword)}
-                >
-                  {copiedPassword ? (
-                    <>
-                      <Check className="h-5 w-5" aria-hidden="true" />
-                      <span>Senha copiada!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-5 w-5" aria-hidden="true" />
-                      <span>Copiar senha</span>
-                    </>
-                  )}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setTempPasswordModal(null)}
-                >
-                  Fechar
-                </Button>
+              <p className="mt-1">
+                Login:{" "}
+                <span className="font-mono font-bold">{tempPasswordModal.username}</span>
+              </p>
+              <div className="mt-3 rounded-lg border border-emerald-300/90 bg-white px-4 py-3 text-center">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Senha temporária
+                </p>
+                <p className="mt-1 select-all font-mono text-2xl font-bold tracking-wider text-emerald-900">
+                  {tempPasswordModal.temporaryPassword}
+                </p>
               </div>
+            </div>
+
+            <p className="text-sm text-slate-600">
+              Passe esta senha para a pessoa. No primeiro acesso ela escolherá a própria senha.
+            </p>
+
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200/80 pt-4">
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => void handleCopyPassword(tempPasswordModal.temporaryPassword)}
+              >
+                {copiedPassword ? (
+                  <>
+                    <Check className="h-5 w-5" aria-hidden="true" />
+                    <span>Senha copiada!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-5 w-5" aria-hidden="true" />
+                    <span>Copiar senha</span>
+                  </>
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setTempPasswordModal(null)}
+              >
+                Fechar
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
       {/* MODAL: CATEGORIA (CRIAR / EDITAR) */}
-      {showCategoryModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-category-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
-        >
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
-            <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2 id="modal-category-title" className="font-display text-xl font-bold text-[#0A1033]">
-                {editingCategory ? "Editar Categoria" : "Nova Categoria"}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowCategoryModal(false)}
-                disabled={isSavingCategory}
-                aria-label="Fechar janela"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
-              >
-                <X className="h-6 w-6" />
-              </button>
-            </div>
-
-            {catError && (
-              <div className="mb-4">
-                <AlertBox tone="error">{catError}</AlertBox>
-              </div>
-            )}
-
-            <form onSubmit={handleSaveCategory} className="space-y-4">
-              <div>
-                <Label htmlFor="cat-name" required>
-                  Nome da categoria
-                </Label>
-                <Input
-                  id="cat-name"
-                  type="text"
-                  value={catName}
-                  onChange={(e) => setCatName(e.target.value)}
-                  placeholder="Ex.: Material de Limpeza"
-                  required
-                />
-              </div>
-
-              <div>
-                <Label htmlFor="cat-desc">Descrição (opcional)</Label>
-                <Textarea
-                  id="cat-desc"
-                  rows={2}
-                  value={catDescription}
-                  onChange={(e) => setCatDescription(e.target.value)}
-                  placeholder="Ex.: Detergente, água sanitária, sacos de lixo..."
-                />
-              </div>
-
-              <div>
-                <Label htmlFor="cat-order">Ordem de exibição</Label>
-                <Input
-                  id="cat-order"
-                  type="number"
-                  value={catSortOrder}
-                  onChange={(e) => setCatSortOrder(e.target.value)}
-                />
-                <p className="mt-1 text-sm text-slate-600">
-                  Números menores aparecem primeiro na lista do formulário.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowCategoryModal(false)}
-                  disabled={isSavingCategory}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  isLoading={isSavingCategory}
-                  loadingText="Salvando..."
-                >
-                  {editingCategory ? "Salvar Categoria" : "Criar Categoria"}
-                </Button>
-              </div>
-            </form>
+      <ModalDialog
+        open={showCategoryModal}
+        onClose={() => setShowCategoryModal(false)}
+        title={editingCategory ? "Editar Categoria" : "Nova Categoria"}
+        maxWidthClass="max-w-lg"
+        disableClose={isSavingCategory}
+      >
+        {catError && (
+          <div className="mb-4">
+            <AlertBox tone="error">{catError}</AlertBox>
           </div>
-        </div>
-      )}
+        )}
+
+        <form onSubmit={handleSaveCategory} className="space-y-4">
+          <div>
+            <Label htmlFor="cat-name" required>
+              Nome da categoria
+            </Label>
+            <Input
+              id="cat-name"
+              type="text"
+              value={catName}
+              onChange={(e) => setCatName(e.target.value)}
+              placeholder="Ex.: Material de Limpeza"
+              required
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="cat-desc">Descrição (opcional)</Label>
+            <Textarea
+              id="cat-desc"
+              rows={2}
+              value={catDescription}
+              onChange={(e) => setCatDescription(e.target.value)}
+              placeholder="Ex.: Detergente, água sanitária, sacos de lixo..."
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="cat-order">Ordem de exibição</Label>
+            <Input
+              id="cat-order"
+              type="number"
+              value={catSortOrder}
+              onChange={(e) => setCatSortOrder(e.target.value)}
+            />
+            <p className="mt-1 text-sm text-slate-600">
+              Números menores aparecem primeiro na lista do formulário.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200/80 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowCategoryModal(false)}
+              disabled={isSavingCategory}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              isLoading={isSavingCategory}
+              loadingText="Salvando..."
+            >
+              {editingCategory ? "Salvar Categoria" : "Criar Categoria"}
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* MODAL: DEPARTAMENTO (CRIAR / EDITAR) */}
-      {showDepartmentModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-dept-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A1033]/55 p-4 backdrop-blur-[2px] vianney-backdrop-in"
-        >
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 vianney-shadow-modal vianney-modal-in">
-            <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <h2 id="modal-dept-title" className="font-display text-xl font-bold text-[#0A1033]">
-                {editingDepartment ? "Editar Departamento" : "Novo Departamento"}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowDepartmentModal(false)}
-                disabled={isSavingDepartment}
-                aria-label="Fechar janela"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
-              >
-                <X className="h-6 w-6" />
-              </button>
-            </div>
-
-            {deptError && (
-              <div className="mb-4">
-                <AlertBox tone="error">{deptError}</AlertBox>
-              </div>
-            )}
-
-            <form onSubmit={handleSaveDepartment} className="space-y-4">
-              <div>
-                <Label htmlFor="dept-name" required>
-                  Nome do departamento / setor
-                </Label>
-                <Input
-                  id="dept-name"
-                  type="text"
-                  value={deptName}
-                  onChange={(e) => setDeptName(e.target.value)}
-                  placeholder="Ex.: Cozinha / Refeitório"
-                  required
-                />
-              </div>
-
-              <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowDepartmentModal(false)}
-                  disabled={isSavingDepartment}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  isLoading={isSavingDepartment}
-                  loadingText="Salvando..."
-                >
-                  {editingDepartment ? "Salvar Departamento" : "Criar Departamento"}
-                </Button>
-              </div>
-            </form>
+      <ModalDialog
+        open={showDepartmentModal}
+        onClose={() => setShowDepartmentModal(false)}
+        title={editingDepartment ? "Editar Departamento" : "Novo Departamento"}
+        maxWidthClass="max-w-lg"
+        disableClose={isSavingDepartment}
+      >
+        {deptError && (
+          <div className="mb-4">
+            <AlertBox tone="error">{deptError}</AlertBox>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+
+        <form onSubmit={handleSaveDepartment} className="space-y-4">
+          <div>
+            <Label htmlFor="dept-name" required>
+              Nome do departamento / setor
+            </Label>
+            <Input
+              id="dept-name"
+              type="text"
+              value={deptName}
+              onChange={(e) => setDeptName(e.target.value)}
+              placeholder="Ex.: Cozinha / Refeitório"
+              required
+            />
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200/80 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowDepartmentModal(false)}
+              disabled={isSavingDepartment}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              isLoading={isSavingDepartment}
+              loadingText="Salvando..."
+            >
+              {editingDepartment ? "Salvar Departamento" : "Criar Departamento"}
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
+    </PageTransition>
   );
 }

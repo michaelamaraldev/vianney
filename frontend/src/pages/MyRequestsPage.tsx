@@ -35,6 +35,7 @@ import {
   EmptyState,
   Input,
   Label,
+  PageTransition,
   Select,
   Skeleton,
 } from "../components/ui/primitives";
@@ -184,7 +185,7 @@ export function MyRequestsPage() {
   const hasActiveFilters = Boolean(statusFilter || appliedQuery);
 
   return (
-    <div className="space-y-6 vianney-fade-up">
+    <PageTransition className="space-y-6">
       {/* Cabecalho */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -257,7 +258,7 @@ export function MyRequestsPage() {
       {pendingConfirmations.length > 0 && (
         <section
           aria-label="Itens entregues aguardando sua confirmação"
-          className="rounded-xl border-2 border-emerald-400 bg-emerald-50 p-5 shadow-sm"
+          className="rounded-xl border border-emerald-200/90 bg-emerald-50/55 p-5"
         >
           <div className="mb-3 flex items-center gap-2.5">
             <PackageCheck
@@ -281,7 +282,7 @@ export function MyRequestsPage() {
             {pendingConfirmations.map((req) => (
               <li
                 key={req.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-white px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200/80 bg-white px-4 py-3"
               >
                 <div>
                   <p className="text-base font-bold text-[#0A1033]">
@@ -439,7 +440,7 @@ export function MyRequestsPage() {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-bold uppercase tracking-wide text-[#0A1033]/75">
+                  <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3.5">Nº</th>
                     <th className="px-4 py-3.5">Data</th>
                     <th className="px-4 py-3.5">Item e Quantidade</th>
@@ -458,15 +459,15 @@ export function MyRequestsPage() {
                     return (
                       <tr
                         key={req.id}
-                        className="transition-colors duration-150 hover:bg-slate-50/80"
+                        className="transition-colors duration-150 hover:bg-slate-50/90"
                       >
-                        <td className="whitespace-nowrap px-4 py-4 font-bold text-[#0A1033] tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-bold text-[#0A1033] tabular-nums">
                           #{req.id}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 text-slate-700 tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-slate-700 tabular-nums">
                           {formatDateBR(req.created_at)}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-[#0A1033]">
                               {req.item_name}
@@ -479,10 +480,10 @@ export function MyRequestsPage() {
                             Quantidade: {formatQuantity(req.quantity, req.unit)}
                           </p>
                         </td>
-                        <td className="px-4 py-4 text-slate-800">
+                        <td className="px-4 py-3.5 text-slate-800">
                           {req.category.name}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3.5 tabular-nums">
                           {req.paid_total_brl !== null ? (
                             <div>
                               <p className="font-bold text-emerald-800 tabular-nums">
@@ -505,12 +506,12 @@ export function MyRequestsPage() {
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <Badge tone={STATUS_TONES[req.status]}>
                             {STATUS_LABELS[req.status]}
                           </Badge>
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             <Button
                               type="button"
@@ -560,7 +561,7 @@ export function MyRequestsPage() {
             </div>
 
             {/* Paginacao simples */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50/80 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3.5">
               <p className="text-base font-medium text-slate-700 tabular-nums">
                 Página <strong>{page}</strong> de <strong>{totalPages}</strong>{" "}
                 •{" "}
@@ -603,6 +604,6 @@ export function MyRequestsPage() {
         }}
         onCopyRequest={handleCopyRequest}
       />
-    </div>
+    </PageTransition>
   );
 }
