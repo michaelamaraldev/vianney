@@ -36,6 +36,7 @@ import {
   Input,
   Label,
   ModalDialog,
+  MorphingContent,
   PageTransition,
   Select,
   Skeleton,
@@ -1633,19 +1634,22 @@ export function AdminPage() {
               <Button
                 type="button"
                 variant="primary"
+                className="min-w-[172px]"
                 onClick={() => void handleCopyPassword(tempPasswordModal.temporaryPassword)}
               >
-                {copiedPassword ? (
-                  <>
-                    <Check className="h-5 w-5" aria-hidden="true" />
-                    <span>Senha copiada!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-5 w-5" aria-hidden="true" />
-                    <span>Copiar senha</span>
-                  </>
-                )}
+                <MorphingContent contentKey={copiedPassword ? "copied" : "copy"}>
+                  {copiedPassword ? (
+                    <>
+                      <Check className="h-5 w-5" aria-hidden="true" />
+                      <span>Senha copiada!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-5 w-5" aria-hidden="true" />
+                      <span>Copiar senha</span>
+                    </>
+                  )}
+                </MorphingContent>
               </Button>
               <Button
                 type="button"

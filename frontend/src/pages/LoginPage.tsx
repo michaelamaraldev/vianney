@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { useAuth } from "../contexts/AuthContext";
 import { ApiError } from "../lib/api";
 import { AlertBox, Button, Card, Input, Label } from "../components/ui/primitives";
+import { VianneyEmblem3D } from "../components/ui/VianneyEmblem3D";
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -40,12 +41,17 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAFAFA] px-4 py-10">
-      <div className="mb-7 flex flex-col items-center">
-        <img
-          src="/vianney-logo.png"
-          alt="Associação de Assistência Social São João Vianney"
-          className="h-20 w-auto object-contain sm:h-24"
+      <div className="mb-7 flex flex-col items-center text-center">
+        <VianneyEmblem3D
+          size={140}
+          title="Passe o mouse ou arraste para girar em 3D"
         />
+        <p className="mt-2.5 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
+          Associação de Assistência Social
+        </p>
+        <p className="mt-0.5 font-display text-xl font-semibold tracking-tight text-[#0A1033]">
+          São João Vianney
+        </p>
       </div>
 
       <motion.div

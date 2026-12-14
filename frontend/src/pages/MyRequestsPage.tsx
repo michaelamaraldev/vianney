@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { toast } from "sonner";
 import {
   CheckCircle2,
@@ -66,6 +67,7 @@ interface MyRequestsLocationState {
 export function MyRequestsPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const shouldReduceMotion = useReducedMotion();
   const navState = (location.state as MyRequestsLocationState | null) ?? null;
 
   const [createdBanner, setCreatedBanner] = useState(
@@ -103,8 +105,10 @@ export function MyRequestsPage() {
     }
   }, [navState, navigate, location.pathname]);
 
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
+  const loadData = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const [mainResp, deliveredResp] = await Promise.all([
@@ -166,7 +170,8 @@ export function MyRequestsPage() {
       const msg = `Recebimento do Pedido #${req.id} (${req.item_name}) confirmado com sucesso!`;
       setActionMessage({ tone: "success", text: msg });
       toast.success(msg);
-      await loadData();
+      setPendingConfirmations((prev) => prev.filter((item) => item.id !== req.id));
+      await loadData({ silent: true });
     } catch (err) {
       const errMsg =
         err instanceof ApiError
@@ -255,80 +260,123 @@ export function MyRequestsPage() {
       )}
 
       {/* Destaque verde no topo para itens entregues aguardando confirmacao */}
-      {pendingConfirmations.length > 0 && (
-        <section
-          aria-label="Itens entregues aguardando sua confirmação"
-          className="rounded-xl border border-emerald-200/90 bg-emerald-50/55 p-5"
-        >
-          <div className="mb-3 flex items-center gap-2.5">
-            <PackageCheck
-              className="h-6 w-6 shrink-0 text-emerald-700"
-              aria-hidden="true"
-            />
-            <div>
-              <h2 className="text-lg font-bold text-emerald-950">
-                {pendingConfirmations.length === 1
-                  ? "Você tem 1 item entregue aguardando confirmação!"
-                  : `Você tem ${pendingConfirmations.length} itens entregues aguardando confirmação!`}
-              </h2>
-              <p className="text-base text-emerald-900">
-                Se você já recebeu o produto, clique no botão verde para
-                concluir o pedido.
-              </p>
+      <AnimatePresence initial={false}>
+        {pendingConfirmations.length > 0 && (
+          <motion.section
+            key="pending-confirmations"
+            aria-label="Itens entregues aguardando sua confirmação"
+            initial={false}
+            animate={{ opacity: 1, y: 0 }}
+            exit={
+              shouldReduceMotion
+                ? { opacity: 0, transition: { duration: 0.08 } }
+                : {
+                    opacity: 0,
+                    y: -6,
+                    transition: { duration: 0.16, ease: [0.23, 1, 0.32, 1] },
+                  }
+            }
+            className="rounded-xl border border-emerald-200/90 bg-emerald-50/55 p-5"
+          >
+            <div className="mb-3 flex items-center gap-2.5">
+              <PackageCheck
+                className="h-6 w-6 shrink-0 text-emerald-700"
+                aria-hidden="true"
+              />
+              <div>
+                <h2 className="text-lg font-bold text-emerald-950">
+                  {pendingConfirmations.length === 1
+                    ? "Você tem 1 item entregue aguardando confirmação!"
+                    : `Você tem ${pendingConfirmations.length} itens entregues aguardando confirmação!`}
+                </h2>
+                <p className="text-base text-emerald-900">
+                  Se você já recebeu o produto, clique no botão verde para
+                  concluir o pedido.
+                </p>
+              </div>
             </div>
-          </div>
 
-          <ul className="space-y-2.5">
-            {pendingConfirmations.map((req) => (
-              <li
-                key={req.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200/80 bg-white px-4 py-3"
-              >
-                <div>
-                  <p className="text-base font-bold text-[#0A1033]">
-                    <span className="tabular-nums">Pedido #{req.id}</span> — {req.item_name}{" "}
-                    <span className="font-semibold text-slate-600 tabular-nums">
-                      ({formatQuantity(req.quantity, req.unit)})
-                    </span>
-                  </p>
-                  <p className="text-sm text-slate-600">
-                    Categoria: {req.category.name}
-                    {req.delivered_at ? (
-                      <span className="tabular-nums">
-                        {" "}
-                        • Entregue em {formatDateBR(req.delivered_at)}
-                      </span>
-                    ) : (
-                      ""
-                    )}
-                  </p>
-                </div>
+            <div role="list" className="space-y-2.5">
+              <AnimatePresence mode="popLayout" initial={false}>
+                {pendingConfirmations.map((req) => (
+                  <motion.div
+                    key={req.id}
+                    role="listitem"
+                    layout={shouldReduceMotion ? false : "position"}
+                    initial={false}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={
+                      shouldReduceMotion
+                        ? { opacity: 0, transition: { duration: 0.08 } }
+                        : {
+                            opacity: 0,
+                            x: -12,
+                            scale: 0.98,
+                            transition: {
+                              duration: 0.16,
+                              ease: [0.23, 1, 0.32, 1],
+                            },
+                          }
+                    }
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : {
+                            layout: {
+                              duration: 0.2,
+                              ease: [0.23, 1, 0.32, 1],
+                            },
+                          }
+                    }
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200/80 bg-white px-4 py-3"
+                  >
+                    <div>
+                      <p className="text-base font-bold text-[#0A1033]">
+                        <span className="tabular-nums">Pedido #{req.id}</span> — {req.item_name}{" "}
+                        <span className="font-semibold text-slate-600 tabular-nums">
+                          ({formatQuantity(req.quantity, req.unit)})
+                        </span>
+                      </p>
+                      <p className="text-sm text-slate-600">
+                        Categoria: {req.category.name}
+                        {req.delivered_at ? (
+                          <span className="tabular-nums">
+                            {" "}
+                            • Entregue em {formatDateBR(req.delivered_at)}
+                          </span>
+                        ) : (
+                          ""
+                        )}
+                      </p>
+                    </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    onClick={() => void handleQuickConfirmReceipt(req)}
-                    isLoading={confirmingId === req.id}
-                    loadingText="Confirmando..."
-                    disabled={confirmingId !== null}
-                    className="bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-600"
-                  >
-                    <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                    <span>Confirmar que recebi</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setSelectedRequestId(req.id)}
-                  >
-                    Ver detalhes
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        onClick={() => void handleQuickConfirmReceipt(req)}
+                        isLoading={confirmingId === req.id}
+                        loadingText="Confirmando..."
+                        disabled={confirmingId !== null}
+                        className="bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-600"
+                      >
+                        <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                        <span>Confirmar que recebi</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setSelectedRequestId(req.id)}
+                      >
+                        Ver detalhes
+                      </Button>
+                    </div>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
 
       {/* Filtros simples */}
       <Card>

@@ -450,7 +450,17 @@ export function AppLayout() {
               transition={
                 shouldReduceMotion ? { duration: 0.15 } : DRAWER_SPRING
               }
-              className="relative z-10 flex h-full w-[268px] max-w-[82vw] flex-col justify-between border-r border-slate-200/80 bg-white vianney-shadow-drawer"
+              drag={shouldReduceMotion ? false : "x"}
+              dragDirectionLock
+              dragConstraints={{ right: 0 }}
+              dragElastic={{ left: 0.22, right: 0.04 }}
+              dragSnapToOrigin
+              onDragEnd={(_, info) => {
+                if (info.offset.x < -90 || info.velocity.x < -400) {
+                  setMobileMenuOpen(false);
+                }
+              }}
+              className="relative z-10 flex h-full w-[268px] max-w-[82vw] touch-pan-y flex-col justify-between border-r border-slate-200/80 bg-white vianney-shadow-drawer"
             >
               {renderSidebarContent(true)}
             </motion.aside>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -52,6 +53,7 @@ const PAGE_SIZE = 15;
 export function ApprovalQueuePage() {
   const navigate = useNavigate();
   const { settings } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<string>("");
@@ -97,8 +99,10 @@ export function ApprovalQueuePage() {
     };
   }, []);
 
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
+  const loadData = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const baseFilters = {
@@ -185,7 +189,19 @@ export function ApprovalQueuePage() {
       setActionMessage({ tone: "success", text: msg });
       toast.success(msg);
       setConfirmApproveId(null);
-      await loadData();
+      setListData((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.filter((item) => item.id !== req.id),
+              total_count: Math.max(0, prev.total_count - 1),
+            }
+          : prev,
+      );
+      if (req.urgency === "URGENTE") {
+        setUrgentCount((prev) => Math.max(0, prev - 1));
+      }
+      await loadData({ silent: true });
     } catch (err) {
       const errMsg =
         err instanceof ApiError
@@ -407,19 +423,45 @@ export function ApprovalQueuePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/80 text-base">
-                  {items.map((req) => {
-                    const isUrgent = req.urgency === "URGENTE";
-                    const isConfirming = confirmApproveId === req.id;
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {items.map((req) => {
+                      const isUrgent = req.urgency === "URGENTE";
+                      const isConfirming = confirmApproveId === req.id;
 
-                    return (
-                      <tr
-                        key={req.id}
-                        className={
-                          isUrgent
-                            ? "bg-red-50/30 transition-colors duration-150 hover:bg-red-50/55"
-                            : "transition-colors duration-150 hover:bg-slate-50/90"
-                        }
-                      >
+                      return (
+                        <motion.tr
+                          key={req.id}
+                          layout={shouldReduceMotion ? false : "position"}
+                          initial={false}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={
+                            shouldReduceMotion
+                              ? { opacity: 0, transition: { duration: 0.08 } }
+                              : {
+                                  opacity: 0,
+                                  x: -12,
+                                  transition: {
+                                    duration: 0.16,
+                                    ease: [0.23, 1, 0.32, 1],
+                                  },
+                                }
+                          }
+                          transition={
+                            shouldReduceMotion
+                              ? { duration: 0 }
+                              : {
+                                  layout: {
+                                    duration: 0.2,
+                                    ease: [0.23, 1, 0.32, 1],
+                                  },
+                                }
+                          }
+                          className={
+                            isUrgent
+                              ? "bg-red-50/30 transition-colors duration-150 hover:bg-red-50/55"
+                              : "transition-colors duration-150 hover:bg-slate-50/90"
+                          }
+                        >
                         <td className="whitespace-nowrap px-4 py-3.5 font-bold text-[#0A1033] tabular-nums">
                           #{req.id}
                         </td>
@@ -535,9 +577,10 @@ export function ApprovalQueuePage() {
                             )}
                           </div>
                         </td>
-                      </tr>
-                    );
-                  })}
+                        </motion.tr>
+                      );
+                    })}
+                  </AnimatePresence>
                 </tbody>
               </table>
             </div>

@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useRef,
   type ButtonHTMLAttributes,
   type HTMLAttributes,
   type InputHTMLAttributes,
@@ -12,11 +13,164 @@ import { X } from "lucide-react";
 import {
   AnimatePresence,
   motion,
+  useDragControls,
+  useMotionValue,
   useReducedMotion,
+  useSpring,
   type HTMLMotionProps,
+  type PanInfo,
 } from "motion/react";
 import { cn } from "../../lib/utils";
 import type { BadgeTone } from "../../types/api";
+
+const NUMERIC_STRING_RE = /^-?\d+(?:\.\d+)?$/;
+
+export interface AnimatedNumberProps {
+  value: number | string;
+  className?: string;
+}
+
+function parseNumericValue(value: number | string): {
+  numeric: number;
+  decimals: number;
+} | null {
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return null;
+    const str = String(value);
+    const dot = str.indexOf(".");
+    return { numeric: value, decimals: dot === -1 ? 0 : str.length - dot - 1 };
+  }
+  const trimmed = value.trim();
+  if (!NUMERIC_STRING_RE.test(trimmed)) return null;
+  const numeric = Number(trimmed);
+  if (!Number.isFinite(numeric)) return null;
+  const dot = trimmed.indexOf(".");
+  return { numeric, decimals: dot === -1 ? 0 : trimmed.length - dot - 1 };
+}
+
+function formatNumeric(val: number, decimals: number): string {
+  if (decimals <= 0) return String(Math.round(val));
+  return val.toFixed(decimals);
+}
+
+function SpringAnimatedNumber({
+  target,
+  decimals,
+  className,
+}: {
+  target: number;
+  decimals: number;
+  className?: string;
+}) {
+  const shouldReduceMotion = useReducedMotion();
+  const motionValue = useMotionValue(target);
+  const springValue = useSpring(motionValue, {
+    stiffness: 180,
+    damping: 28,
+    mass: 0.8,
+  });
+  const spanRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (shouldReduceMotion) {
+      motionValue.jump(target);
+      if (spanRef.current) {
+        spanRef.current.textContent = formatNumeric(target, decimals);
+      }
+      return;
+    }
+    motionValue.set(target);
+  }, [target, decimals, shouldReduceMotion, motionValue]);
+
+  useEffect(() => {
+    if (shouldReduceMotion) return;
+    const unsubscribe = springValue.on("change", (latest) => {
+      if (spanRef.current) {
+        spanRef.current.textContent = formatNumeric(latest, decimals);
+      }
+    });
+    return unsubscribe;
+  }, [springValue, decimals, shouldReduceMotion]);
+
+  return (
+    <span ref={spanRef} className={cn("tabular-nums", className)}>
+      {formatNumeric(target, decimals)}
+    </span>
+  );
+}
+
+export function AnimatedNumber({ value, className }: AnimatedNumberProps) {
+  const shouldReduceMotion = useReducedMotion();
+  const parsed = parseNumericValue(value);
+
+  if (parsed !== null) {
+    return (
+      <SpringAnimatedNumber
+        target={parsed.numeric}
+        decimals={parsed.decimals}
+        className={className}
+      />
+    );
+  }
+
+  return (
+    <span className={cn("relative inline-block tabular-nums", className)}>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={String(value)}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{
+            duration: shouldReduceMotion ? 0 : 0.15,
+            ease: [0.23, 1, 0.32, 1],
+          }}
+          className="inline-block"
+        >
+          {value}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
+export interface MorphingContentProps {
+  contentKey: string;
+  children: ReactNode;
+  className?: string;
+}
+
+export function MorphingContent({
+  contentKey,
+  children,
+  className,
+}: MorphingContentProps) {
+  const shouldReduceMotion = useReducedMotion();
+
+  return (
+    <AnimatePresence mode="popLayout" initial={false}>
+      <motion.span
+        key={contentKey}
+        initial={
+          shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.96 }
+        }
+        animate={
+          shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }
+        }
+        exit={
+          shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.96 }
+        }
+        transition={{
+          duration: shouldReduceMotion ? 0 : 0.14,
+          ease: [0.23, 1, 0.32, 1],
+        }}
+        className={cn("inline-flex items-center justify-center gap-2", className)}
+      >
+        {children}
+      </motion.span>
+    </AnimatePresence>
+  );
+}
 
 export type ButtonVariant =
   | "primary"
@@ -73,7 +227,9 @@ export function Button({
       )}
       {...(props as HTMLMotionProps<"button">)}
     >
-      {isLoading ? loadingText : children}
+      <MorphingContent contentKey={isLoading ? "loading" : "idle"}>
+        {isLoading ? loadingText : children}
+      </MorphingContent>
     </motion.button>
   );
 }
@@ -308,6 +464,8 @@ export function StatCard({
   active?: boolean;
   className?: string;
 }) {
+  const shouldReduceMotion = useReducedMotion();
+
   const baseClassName = cn(
     "flex w-full items-start justify-between gap-3 rounded-xl border border-slate-200/85 bg-white p-4 text-left vianney-shadow-card",
     onClick &&
@@ -330,7 +488,7 @@ export function StatCard({
           <p className="truncate text-sm text-slate-500">{label}</p>
         </div>
         <p className="mt-2 font-display text-2xl font-semibold leading-none text-[#0A1033] tabular-nums">
-          {value}
+          <AnimatedNumber value={value} />
         </p>
         {helper && (
           <p className="mt-1.5 text-xs text-slate-500">{helper}</p>
@@ -356,6 +514,7 @@ export function StatCard({
         type="button"
         onClick={onClick}
         aria-pressed={active}
+        whileHover={shouldReduceMotion ? undefined : { y: -2 }}
         whileTap={{ scale: 0.985 }}
         transition={BUTTON_TAP_SPRING}
         className={baseClassName}
@@ -413,9 +572,19 @@ export function SlideOverDrawer({
 }: SlideOverDrawerProps) {
   const titleId = useId();
   const shouldReduceMotion = useReducedMotion();
+  const dragControls = useDragControls();
 
   useBodyScrollLock(open);
   useEscapeKey(open, onClose);
+
+  const handleDragEnd = (
+    _event: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) => {
+    if (info.offset.x > 110 || info.velocity.x > 450) {
+      onClose();
+    }
+  };
 
   return (
     <AnimatePresence>
@@ -449,12 +618,39 @@ export function SlideOverDrawer({
                 ? { duration: 0.15 }
                 : { type: "spring", stiffness: 420, damping: 38 }
             }
+            drag={shouldReduceMotion ? false : "x"}
+            dragControls={dragControls}
+            dragListener={false}
+            dragConstraints={{ left: 0 }}
+            dragElastic={{ left: 0.04, right: 0.22 }}
+            dragSnapToOrigin
+            onDragEnd={handleDragEnd}
             className={cn(
               "relative z-10 flex h-full w-full flex-col border-l border-slate-200/85 bg-white vianney-shadow-drawer",
               maxWidthClass,
             )}
           >
-            <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200/85 px-6 py-4">
+            {!shouldReduceMotion && (
+              <div
+                aria-hidden="true"
+                onPointerDown={(event) => dragControls.start(event)}
+                className="group/handle absolute inset-y-0 left-0 z-20 flex w-4 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+              >
+                <span className="h-10 w-1 rounded-full bg-slate-300/75 transition-colors duration-150 group-hover/handle:bg-slate-400/90" />
+              </div>
+            )}
+
+            <header
+              onPointerDown={(event) => {
+                if (shouldReduceMotion) return;
+                const target = event.target as HTMLElement | null;
+                if (target?.closest("button, a, input, select, textarea")) {
+                  return;
+                }
+                dragControls.start(event);
+              }}
+              className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200/85 px-6 py-4"
+            >
               <div className="min-w-0 flex-1">
                 <h2
                   id={titleId}
