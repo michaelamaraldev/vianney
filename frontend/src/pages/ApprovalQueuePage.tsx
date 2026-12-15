@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   Check,
@@ -36,9 +38,13 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Input,
   Label,
+  PageTransition,
   Select,
+  Skeleton,
+  StatCard,
 } from "../components/ui/primitives";
 import { RequestDetailModal } from "../components/requests/RequestDetailModal";
 
@@ -47,6 +53,7 @@ const PAGE_SIZE = 15;
 export function ApprovalQueuePage() {
   const navigate = useNavigate();
   const { settings } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<string>("");
@@ -92,8 +99,10 @@ export function ApprovalQueuePage() {
     };
   }, []);
 
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
+  const loadData = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const baseFilters = {
@@ -176,20 +185,30 @@ export function ApprovalQueuePage() {
         updated.status === "AGUARDANDO_FINANCEIRO"
           ? "Encaminhado para a 2ª etapa (Financeiro)."
           : "Liberado para a fila de Compras.";
-      setActionMessage({
-        tone: "success",
-        text: `Pedido #${req.id} (${req.item_name}) aprovado com sucesso! ${nextStepInfo}`,
-      });
+      const msg = `Pedido #${req.id} (${req.item_name}) aprovado com sucesso! ${nextStepInfo}`;
+      setActionMessage({ tone: "success", text: msg });
+      toast.success(msg);
       setConfirmApproveId(null);
-      await loadData();
+      setListData((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.filter((item) => item.id !== req.id),
+              total_count: Math.max(0, prev.total_count - 1),
+            }
+          : prev,
+      );
+      if (req.urgency === "URGENTE") {
+        setUrgentCount((prev) => Math.max(0, prev - 1));
+      }
+      await loadData({ silent: true });
     } catch (err) {
-      setActionMessage({
-        tone: "error",
-        text:
-          err instanceof ApiError
-            ? err.message
-            : "Não foi possível aprovar este pedido.",
-      });
+      const errMsg =
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível aprovar este pedido.";
+      setActionMessage({ tone: "error", text: errMsg });
+      toast.error(errMsg);
     } finally {
       setApprovingId(null);
     }
@@ -203,11 +222,11 @@ export function ApprovalQueuePage() {
   );
 
   return (
-    <div className="space-y-6">
+    <PageTransition className="space-y-6">
       {/* Cabecalho */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl font-bold text-[#0A1033]">
             Pedidos Aguardando Aprovação
           </h1>
           <p className="mt-1 text-base text-slate-600">
@@ -218,8 +237,8 @@ export function ApprovalQueuePage() {
         </div>
 
         {isTwoStepFlow && (
-          <div className="inline-flex items-center gap-2 rounded-xl border-2 border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-950">
-            <GitBranch className="h-5 w-5 shrink-0 text-amber-800" aria-hidden="true" />
+          <div className="inline-flex items-center gap-2 rounded-xl border border-amber-200/90 bg-amber-50/70 px-4 py-2.5 text-sm font-semibold text-amber-950">
+            <GitBranch className="h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
             <span>
               Modo 2 Etapas ativo: 1ª Coordenação → 2ª Financeiro
             </span>
@@ -229,57 +248,24 @@ export function ApprovalQueuePage() {
 
       {/* Cards de resumo */}
       <div className="grid gap-4 md:grid-cols-3">
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
-              <Clock className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-600">
-                Aguardando aprovação
-              </p>
-              <p className="text-2xl font-bold text-slate-900">{totalCount}</p>
-            </div>
-          </div>
-        </Card>
-
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700">
-              <AlertTriangle className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-600">
-                Pedidos URGENTES
-              </p>
-              <p
-                className={
-                  urgentCount > 0
-                    ? "text-2xl font-bold text-red-700"
-                    : "text-2xl font-bold text-slate-900"
-                }
-              >
-                {urgentCount}
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-800">
-              <DollarSign className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-600">
-                Soma estimada na fila
-              </p>
-              <p className="text-2xl font-bold text-slate-900">
-                {formatCurrencyBRL(listData?.total_estimated_brl ?? 0)}
-              </p>
-            </div>
-          </div>
-        </Card>
+        <StatCard
+          tone="teal"
+          icon={<Clock className="h-5 w-5" aria-hidden="true" />}
+          label="Aguardando aprovação"
+          value={totalCount}
+        />
+        <StatCard
+          tone={urgentCount > 0 ? "red" : "neutral"}
+          icon={<AlertTriangle className="h-5 w-5" aria-hidden="true" />}
+          label="Pedidos URGENTES"
+          value={urgentCount}
+        />
+        <StatCard
+          tone="amber"
+          icon={<DollarSign className="h-5 w-5" aria-hidden="true" />}
+          label="Soma estimada na fila"
+          value={formatCurrencyBRL(listData?.total_estimated_brl ?? 0)}
+        />
       </div>
 
       {/* Feedback de acao rapida */}
@@ -386,42 +372,46 @@ export function ApprovalQueuePage() {
       {/* Tabela da fila */}
       <Card className="overflow-hidden p-0">
         {isLoading ? (
-          <div className="p-8 text-center text-base font-medium text-slate-600">
-            Carregando pedidos aguardando aprovação...
+          <div className="space-y-3 p-6" aria-label="Carregando fila de aprovação">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
           </div>
         ) : items.length === 0 ? (
-          <div className="p-10 text-center">
-            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-              <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
-            </div>
-            <p className="text-lg font-bold text-slate-900">
-              {hasActiveFilters
-                ? "Nenhum pedido pendente encontrado com esses filtros."
-                : "Tudo em dia! Não há pedidos aguardando sua aprovação."}
-            </p>
-            <p className="mt-1 text-base text-slate-600">
-              {hasActiveFilters
-                ? "Tente limpar os filtros para visualizar toda a fila."
-                : "Quando novos pedidos forem enviados, eles aparecerão aqui automaticamente."}
-            </p>
-            {hasActiveFilters && (
-              <div className="mt-5 flex justify-center">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleClearFilters}
-                >
-                  Limpar filtros
-                </Button>
-              </div>
-            )}
+          <div className="p-6">
+            <EmptyState
+              icon={<CheckCircle2 className="h-6 w-6" aria-hidden="true" />}
+              title={
+                hasActiveFilters
+                  ? "Nenhum pedido pendente encontrado com esses filtros"
+                  : "Tudo em dia! Não há pedidos aguardando sua aprovação"
+              }
+              description={
+                hasActiveFilters
+                  ? "Tente limpar os filtros para visualizar toda a fila de aprovação."
+                  : "Quando novos pedidos forem enviados, eles aparecerão aqui automaticamente."
+              }
+              action={
+                hasActiveFilters ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleClearFilters}
+                  >
+                    Limpar filtros
+                  </Button>
+                ) : undefined
+              }
+            />
           </div>
         ) : (
           <>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b-2 border-slate-200 bg-slate-50 text-sm font-bold text-slate-700">
+                  <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3.5">Nº</th>
                     <th className="px-4 py-3.5">Data</th>
                     <th className="px-4 py-3.5">Solicitante</th>
@@ -432,28 +422,54 @@ export function ApprovalQueuePage() {
                     <th className="px-4 py-3.5 text-right">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 text-base">
-                  {items.map((req) => {
-                    const isUrgent = req.urgency === "URGENTE";
-                    const isConfirming = confirmApproveId === req.id;
+                <tbody className="divide-y divide-slate-200/80 text-base">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {items.map((req) => {
+                      const isUrgent = req.urgency === "URGENTE";
+                      const isConfirming = confirmApproveId === req.id;
 
-                    return (
-                      <tr
-                        key={req.id}
-                        className={
-                          isUrgent
-                            ? "bg-red-50/40 transition-colors hover:bg-red-50/70"
-                            : "transition-colors hover:bg-slate-50/80"
-                        }
-                      >
-                        <td className="whitespace-nowrap px-4 py-4 font-bold text-slate-900">
+                      return (
+                        <motion.tr
+                          key={req.id}
+                          layout={shouldReduceMotion ? false : "position"}
+                          initial={false}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={
+                            shouldReduceMotion
+                              ? { opacity: 0, transition: { duration: 0.08 } }
+                              : {
+                                  opacity: 0,
+                                  x: -12,
+                                  transition: {
+                                    duration: 0.16,
+                                    ease: [0.23, 1, 0.32, 1],
+                                  },
+                                }
+                          }
+                          transition={
+                            shouldReduceMotion
+                              ? { duration: 0 }
+                              : {
+                                  layout: {
+                                    duration: 0.2,
+                                    ease: [0.23, 1, 0.32, 1],
+                                  },
+                                }
+                          }
+                          className={
+                            isUrgent
+                              ? "bg-red-50/30 transition-colors duration-150 hover:bg-red-50/55"
+                              : "transition-colors duration-150 hover:bg-slate-50/90"
+                          }
+                        >
+                        <td className="whitespace-nowrap px-4 py-3.5 font-bold text-[#0A1033] tabular-nums">
                           #{req.id}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 text-slate-700">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-slate-700 tabular-nums">
                           {formatDateBR(req.created_at)}
                         </td>
-                        <td className="px-4 py-4">
-                          <p className="font-semibold text-slate-900">
+                        <td className="px-4 py-3.5">
+                          <p className="font-semibold text-[#0A1033]">
                             {req.requester.full_name}
                           </p>
                           {settings?.enable_departments && req.department && (
@@ -462,17 +478,17 @@ export function ApprovalQueuePage() {
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-slate-900">
+                            <span className="font-bold text-[#0A1033]">
                               {req.item_name}
                             </span>
                             {isUrgent && <Badge tone="red">URGENTE</Badge>}
                           </div>
-                          <p className="mt-0.5 text-sm font-medium text-slate-600">
+                          <p className="mt-0.5 text-sm font-medium text-slate-600 tabular-nums">
                             Quantidade: {formatQuantity(req.quantity, req.unit)}
                             {req.quotes_count > 0 && (
-                              <span className="ml-2 inline-flex items-center gap-1 text-teal-800">
+                              <span className="ml-2 inline-flex items-center gap-1 text-[#147E89]">
                                 <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
                                 {req.quotes_count === 1
                                   ? "1 anexo"
@@ -481,13 +497,13 @@ export function ApprovalQueuePage() {
                             )}
                           </p>
                         </td>
-                        <td className="px-4 py-4 text-slate-800">
+                        <td className="px-4 py-3.5 text-slate-800">
                           {req.category.name}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 font-semibold text-slate-900">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-[#0A1033] tabular-nums">
                           {formatCurrencyBRL(req.estimated_total_brl)}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           {isTwoStepFlow ||
                           req.status === "AGUARDANDO_FINANCEIRO" ? (
                             <div className="flex flex-col items-start gap-1">
@@ -509,7 +525,7 @@ export function ApprovalQueuePage() {
                             </Badge>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             {isConfirming ? (
                               <>
@@ -549,7 +565,7 @@ export function ApprovalQueuePage() {
                                   variant="outline"
                                   onClick={() => setConfirmApproveId(req.id)}
                                   disabled={approvingId !== null}
-                                  className="border-emerald-600 px-3.5 py-2 text-sm text-emerald-800 hover:bg-emerald-50"
+                                  className="border-emerald-300 px-3.5 py-2 text-sm text-emerald-800 hover:border-emerald-400 hover:bg-emerald-50/80"
                                 >
                                   <ClipboardCheck
                                     className="h-4 w-4"
@@ -561,16 +577,17 @@ export function ApprovalQueuePage() {
                             )}
                           </div>
                         </td>
-                      </tr>
-                    );
-                  })}
+                        </motion.tr>
+                      );
+                    })}
+                  </AnimatePresence>
                 </tbody>
               </table>
             </div>
 
             {/* Paginacao simples */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50 px-5 py-4">
-              <p className="text-base font-medium text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3.5">
+              <p className="text-base font-medium text-slate-700 tabular-nums">
                 Página <strong>{page}</strong> de <strong>{totalPages}</strong>{" "}
                 •{" "}
                 {totalCount === 1
@@ -612,6 +629,6 @@ export function ApprovalQueuePage() {
         }}
         onCopyRequest={handleCopyRequest}
       />
-    </div>
+    </PageTransition>
   );
 }

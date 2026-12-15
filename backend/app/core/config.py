@@ -43,7 +43,7 @@ class Settings(BaseSettings):
 
     SEED_ADMIN_USERNAME: str = "admin"
     SEED_ADMIN_PASSWORD: str = "admin123"
-    SEED_ORG_NAME: str = "Associação de Assistência Social"
+    SEED_ORG_NAME: str = "Associação de Assistência Social São João Vianney"
 
     def is_default_secret_key(self) -> bool:
         return self.SECRET_KEY == DEFAULT_SECRET_KEY

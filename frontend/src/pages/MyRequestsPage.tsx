@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { toast } from "sonner";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -9,6 +11,7 @@ import {
   PackageCheck,
   PlusCircle,
   Search,
+  ShoppingBag,
   X,
 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
@@ -30,9 +33,12 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Input,
   Label,
+  PageTransition,
   Select,
+  Skeleton,
 } from "../components/ui/primitives";
 import { RequestDetailModal } from "../components/requests/RequestDetailModal";
 
@@ -61,6 +67,7 @@ interface MyRequestsLocationState {
 export function MyRequestsPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const shouldReduceMotion = useReducedMotion();
   const navState = (location.state as MyRequestsLocationState | null) ?? null;
 
   const [createdBanner, setCreatedBanner] = useState(
@@ -98,8 +105,10 @@ export function MyRequestsPage() {
     }
   }, [navState, navigate, location.pathname]);
 
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
+  const loadData = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const [mainResp, deliveredResp] = await Promise.all([
@@ -158,19 +167,18 @@ export function MyRequestsPage() {
     setActionMessage(null);
     try {
       await api.confirmReceipt(req.id);
-      setActionMessage({
-        tone: "success",
-        text: `Recebimento do Pedido #${req.id} (${req.item_name}) confirmado com sucesso!`,
-      });
-      await loadData();
+      const msg = `Recebimento do Pedido #${req.id} (${req.item_name}) confirmado com sucesso!`;
+      setActionMessage({ tone: "success", text: msg });
+      toast.success(msg);
+      setPendingConfirmations((prev) => prev.filter((item) => item.id !== req.id));
+      await loadData({ silent: true });
     } catch (err) {
-      setActionMessage({
-        tone: "error",
-        text:
-          err instanceof ApiError
-            ? err.message
-            : "Não foi possível confirmar o recebimento deste pedido.",
-      });
+      const errMsg =
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível confirmar o recebimento deste pedido.";
+      setActionMessage({ tone: "error", text: errMsg });
+      toast.error(errMsg);
     } finally {
       setConfirmingId(null);
     }
@@ -182,11 +190,11 @@ export function MyRequestsPage() {
   const hasActiveFilters = Boolean(statusFilter || appliedQuery);
 
   return (
-    <div className="space-y-6">
+    <PageTransition className="space-y-6">
       {/* Cabecalho */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl font-bold text-[#0A1033]">
             Meus Pedidos de Compra
           </h1>
           <p className="mt-1 text-base text-slate-600">
@@ -252,75 +260,123 @@ export function MyRequestsPage() {
       )}
 
       {/* Destaque verde no topo para itens entregues aguardando confirmacao */}
-      {pendingConfirmations.length > 0 && (
-        <section
-          aria-label="Itens entregues aguardando sua confirmação"
-          className="rounded-xl border-2 border-emerald-400 bg-emerald-50 p-5 shadow-sm"
-        >
-          <div className="mb-3 flex items-center gap-2.5">
-            <PackageCheck
-              className="h-6 w-6 shrink-0 text-emerald-700"
-              aria-hidden="true"
-            />
-            <div>
-              <h2 className="text-lg font-bold text-emerald-950">
-                {pendingConfirmations.length === 1
-                  ? "Você tem 1 item entregue aguardando confirmação!"
-                  : `Você tem ${pendingConfirmations.length} itens entregues aguardando confirmação!`}
-              </h2>
-              <p className="text-base text-emerald-900">
-                Se você já recebeu o produto, clique no botão verde para
-                concluir o pedido.
-              </p>
+      <AnimatePresence initial={false}>
+        {pendingConfirmations.length > 0 && (
+          <motion.section
+            key="pending-confirmations"
+            aria-label="Itens entregues aguardando sua confirmação"
+            initial={false}
+            animate={{ opacity: 1, y: 0 }}
+            exit={
+              shouldReduceMotion
+                ? { opacity: 0, transition: { duration: 0.08 } }
+                : {
+                    opacity: 0,
+                    y: -6,
+                    transition: { duration: 0.16, ease: [0.23, 1, 0.32, 1] },
+                  }
+            }
+            className="rounded-xl border border-emerald-200/90 bg-emerald-50/55 p-5"
+          >
+            <div className="mb-3 flex items-center gap-2.5">
+              <PackageCheck
+                className="h-6 w-6 shrink-0 text-emerald-700"
+                aria-hidden="true"
+              />
+              <div>
+                <h2 className="text-lg font-bold text-emerald-950">
+                  {pendingConfirmations.length === 1
+                    ? "Você tem 1 item entregue aguardando confirmação!"
+                    : `Você tem ${pendingConfirmations.length} itens entregues aguardando confirmação!`}
+                </h2>
+                <p className="text-base text-emerald-900">
+                  Se você já recebeu o produto, clique no botão verde para
+                  concluir o pedido.
+                </p>
+              </div>
             </div>
-          </div>
 
-          <ul className="space-y-2.5">
-            {pendingConfirmations.map((req) => (
-              <li
-                key={req.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-white px-4 py-3"
-              >
-                <div>
-                  <p className="text-base font-bold text-slate-900">
-                    Pedido #{req.id} — {req.item_name}{" "}
-                    <span className="font-semibold text-slate-600">
-                      ({formatQuantity(req.quantity, req.unit)})
-                    </span>
-                  </p>
-                  <p className="text-sm text-slate-600">
-                    Categoria: {req.category.name}
-                    {req.delivered_at
-                      ? ` • Entregue em ${formatDateBR(req.delivered_at)}`
-                      : ""}
-                  </p>
-                </div>
+            <div role="list" className="space-y-2.5">
+              <AnimatePresence mode="popLayout" initial={false}>
+                {pendingConfirmations.map((req) => (
+                  <motion.div
+                    key={req.id}
+                    role="listitem"
+                    layout={shouldReduceMotion ? false : "position"}
+                    initial={false}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={
+                      shouldReduceMotion
+                        ? { opacity: 0, transition: { duration: 0.08 } }
+                        : {
+                            opacity: 0,
+                            x: -12,
+                            scale: 0.98,
+                            transition: {
+                              duration: 0.16,
+                              ease: [0.23, 1, 0.32, 1],
+                            },
+                          }
+                    }
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : {
+                            layout: {
+                              duration: 0.2,
+                              ease: [0.23, 1, 0.32, 1],
+                            },
+                          }
+                    }
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200/80 bg-white px-4 py-3"
+                  >
+                    <div>
+                      <p className="text-base font-bold text-[#0A1033]">
+                        <span className="tabular-nums">Pedido #{req.id}</span> — {req.item_name}{" "}
+                        <span className="font-semibold text-slate-600 tabular-nums">
+                          ({formatQuantity(req.quantity, req.unit)})
+                        </span>
+                      </p>
+                      <p className="text-sm text-slate-600">
+                        Categoria: {req.category.name}
+                        {req.delivered_at ? (
+                          <span className="tabular-nums">
+                            {" "}
+                            • Entregue em {formatDateBR(req.delivered_at)}
+                          </span>
+                        ) : (
+                          ""
+                        )}
+                      </p>
+                    </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    onClick={() => void handleQuickConfirmReceipt(req)}
-                    isLoading={confirmingId === req.id}
-                    loadingText="Confirmando..."
-                    disabled={confirmingId !== null}
-                    className="bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-600"
-                  >
-                    <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                    <span>Confirmar que recebi</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setSelectedRequestId(req.id)}
-                  >
-                    Ver detalhes
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        onClick={() => void handleQuickConfirmReceipt(req)}
+                        isLoading={confirmingId === req.id}
+                        loadingText="Confirmando..."
+                        disabled={confirmingId !== null}
+                        className="bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-600"
+                      >
+                        <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                        <span>Confirmar que recebi</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setSelectedRequestId(req.id)}
+                      >
+                        Ver detalhes
+                      </Button>
+                    </div>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
 
       {/* Filtros simples */}
       <Card>
@@ -385,47 +441,54 @@ export function MyRequestsPage() {
       {/* Tabela de pedidos */}
       <Card className="overflow-hidden p-0">
         {isLoading ? (
-          <div className="p-8 text-center text-base font-medium text-slate-600">
-            Carregando seus pedidos...
+          <div className="space-y-3 p-6" aria-label="Carregando pedidos">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
           </div>
         ) : items.length === 0 ? (
-          <div className="p-10 text-center">
-            <p className="text-lg font-bold text-slate-900">
-              {hasActiveFilters
-                ? "Nenhum pedido encontrado com esses filtros."
-                : "Você ainda não fez nenhum pedido de compra."}
-            </p>
-            <p className="mt-1 text-base text-slate-600">
-              {hasActiveFilters
-                ? "Tente limpar os filtros ou buscar por outra palavra."
-                : "Clique no botão abaixo para registrar seu primeiro pedido."}
-            </p>
-            <div className="mt-5 flex justify-center gap-3">
-              {hasActiveFilters ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleClearFilters}
-                >
-                  Limpar filtros
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  onClick={() => navigate("/pedidos/novo")}
-                >
-                  <PlusCircle className="h-5 w-5" aria-hidden="true" />
-                  <span>+ Fazer Novo Pedido de Compra</span>
-                </Button>
-              )}
-            </div>
+          <div className="p-6">
+            <EmptyState
+              icon={<ShoppingBag className="h-6 w-6" aria-hidden="true" />}
+              title={
+                hasActiveFilters
+                  ? "Nenhum pedido encontrado com esses filtros"
+                  : "Você ainda não fez nenhum pedido de compra"
+              }
+              description={
+                hasActiveFilters
+                  ? "Tente limpar os filtros ou buscar por outra palavra para visualizar seus pedidos."
+                  : "Clique no botão abaixo para registrar seu primeiro pedido de compra."
+              }
+              action={
+                hasActiveFilters ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleClearFilters}
+                  >
+                    Limpar filtros
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    onClick={() => navigate("/pedidos/novo")}
+                  >
+                    <PlusCircle className="h-5 w-5" aria-hidden="true" />
+                    <span>+ Fazer Novo Pedido</span>
+                  </Button>
+                )
+              }
+            />
           </div>
         ) : (
           <>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b-2 border-slate-200 bg-slate-50 text-sm font-bold text-slate-700">
+                  <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3.5">Nº</th>
                     <th className="px-4 py-3.5">Data</th>
                     <th className="px-4 py-3.5">Item e Quantidade</th>
@@ -435,7 +498,7 @@ export function MyRequestsPage() {
                     <th className="px-4 py-3.5 text-right">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 text-base">
+                <tbody className="divide-y divide-slate-200/80 text-base">
                   {items.map((req) => {
                     const canConfirm =
                       req.status === "COMPRADO" ||
@@ -444,34 +507,34 @@ export function MyRequestsPage() {
                     return (
                       <tr
                         key={req.id}
-                        className="transition-colors hover:bg-slate-50/80"
+                        className="transition-colors duration-150 hover:bg-slate-50/90"
                       >
-                        <td className="whitespace-nowrap px-4 py-4 font-bold text-slate-900">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-bold text-[#0A1033] tabular-nums">
                           #{req.id}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 text-slate-700">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-slate-700 tabular-nums">
                           {formatDateBR(req.created_at)}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-slate-900">
+                            <span className="font-bold text-[#0A1033]">
                               {req.item_name}
                             </span>
                             {req.urgency === "URGENTE" && (
                               <Badge tone="red">URGENTE</Badge>
                             )}
                           </div>
-                          <p className="mt-0.5 text-sm font-medium text-slate-600">
+                          <p className="mt-0.5 text-sm font-medium text-slate-600 tabular-nums">
                             Quantidade: {formatQuantity(req.quantity, req.unit)}
                           </p>
                         </td>
-                        <td className="px-4 py-4 text-slate-800">
+                        <td className="px-4 py-3.5 text-slate-800">
                           {req.category.name}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4">
+                        <td className="whitespace-nowrap px-4 py-3.5 tabular-nums">
                           {req.paid_total_brl !== null ? (
                             <div>
-                              <p className="font-bold text-emerald-800">
+                              <p className="font-bold text-emerald-800 tabular-nums">
                                 {formatCurrencyBRL(req.paid_total_brl)}
                               </p>
                               <p className="text-xs text-slate-600">
@@ -480,7 +543,7 @@ export function MyRequestsPage() {
                             </div>
                           ) : (
                             <div>
-                              <p className="font-semibold text-slate-900">
+                              <p className="font-semibold text-[#0A1033] tabular-nums">
                                 {formatCurrencyBRL(req.estimated_total_brl)}
                               </p>
                               {req.estimated_total_brl !== null && (
@@ -491,12 +554,12 @@ export function MyRequestsPage() {
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <Badge tone={STATUS_TONES[req.status]}>
                             {STATUS_LABELS[req.status]}
                           </Badge>
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             <Button
                               type="button"
@@ -546,8 +609,8 @@ export function MyRequestsPage() {
             </div>
 
             {/* Paginacao simples */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50 px-5 py-4">
-              <p className="text-base font-medium text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3.5">
+              <p className="text-base font-medium text-slate-700 tabular-nums">
                 Página <strong>{page}</strong> de <strong>{totalPages}</strong>{" "}
                 •{" "}
                 {totalCount === 1
@@ -589,6 +652,6 @@ export function MyRequestsPage() {
         }}
         onCopyRequest={handleCopyRequest}
       />
-    </div>
+    </PageTransition>
   );
 }
