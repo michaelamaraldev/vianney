@@ -29,3 +29,22 @@ services:
         sync: false
       - key: SEED_ORG_NAME
         value: "Associação de Assistência Social São João Vianney"
+      # Notificações por e-mail (opcionais — deixe em branco para desativar o envio)
+      - key: APP_PUBLIC_URL
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_USE_TLS
+        value: "true"
