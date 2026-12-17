@@ -236,21 +236,16 @@ export function AppLayout() {
       <>
         <div className="flex flex-col gap-5 px-4 py-5">
           {/* Identidade limpa no topo */}
-          <div className="flex items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-start justify-between gap-2 px-1">
+            <div className="flex min-w-0 flex-col items-start gap-2">
               <img
                 src="/vianney-logo.png"
                 alt="Associação de Assistência Social São João Vianney"
-                className="h-10 w-auto shrink-0 object-contain"
+                className="w-[184px] max-w-full h-auto object-contain"
               />
-              <div className="min-w-0">
-                <p className="truncate font-display text-sm font-semibold leading-tight text-[#0A1033]">
-                  Pedidos & Estoque
-                </p>
-                <p className="truncate text-xs text-slate-400">
-                  São João Vianney
-                </p>
-              </div>
+              <p className="text-xs font-medium tracking-wide text-slate-500">
+                Pedidos & Estoque
+              </p>
             </div>
 
             {isMobile && (
@@ -410,7 +405,7 @@ export function AppLayout() {
           <img
             src="/vianney-logo.png"
             alt="Associação de Assistência Social São João Vianney"
-            className="h-8 w-auto object-contain"
+            className="h-9 w-auto object-contain"
           />
         </div>
 
@@ -476,7 +471,7 @@ export function AppLayout() {
 
         <footer className="border-t border-slate-200/70 py-4">
           <div className="mx-auto max-w-6xl px-4 text-center text-xs text-slate-400 sm:px-8">
-            Associação de Assistência Social São João Vianney · Desde 1957 · Campinas - SP
+            © 2026 Associação de Assistência Social São João Vianney · Desenvolvido por Michael Amaral — Todos os direitos reservados.
           </div>
         </footer>
       </div>

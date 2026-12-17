@@ -1,6 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { motion, useReducedMotion } from "motion/react";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { AppLayout } from "./components/layout/AppLayout";
 import { AdminPage } from "./pages/AdminPage";
@@ -13,8 +12,6 @@ import { NewRequestPage } from "./pages/NewRequestPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { StockPage } from "./pages/StockPage";
 import type { Role } from "./types/api";
-
-const LOADING_SPINNER_DELAY_MS = 250;
 
 function RoleGuard({
   roles,
@@ -32,39 +29,9 @@ function RoleGuard({
 
 function AppRoutes() {
   const { user, settings, isLoading } = useAuth();
-  const shouldReduceMotion = useReducedMotion();
-  const [showSpinner, setShowSpinner] = useState(false);
-
-  useEffect(() => {
-    if (!isLoading) {
-      setShowSpinner(false);
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      setShowSpinner(true);
-    }, LOADING_SPINNER_DELAY_MS);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [isLoading]);
 
   if (isLoading) {
-    return (
-      <div
-        className="flex min-h-screen items-center justify-center bg-[#FAFAFA]"
-        aria-busy="true"
-      >
-        {showSpinner && (
-          <div
-            role="status"
-            aria-label="Carregando"
-            className="h-5 w-5 animate-spin rounded-full border-2 border-[#0E153E]/15 border-t-[#1EA7B4]"
-          />
-        )}
-      </div>
-    );
+    return <div className="min-h-screen bg-[#FAFAFA]" aria-busy="true" />;
   }
 
   let appContent: ReactNode;
@@ -142,19 +109,7 @@ function AppRoutes() {
     );
   }
 
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{
-        duration: shouldReduceMotion ? 0 : 0.16,
-        ease: [0.22, 1, 0.36, 1],
-      }}
-      className="min-h-screen"
-    >
-      {appContent}
-    </motion.div>
-  );
+  return <div className="min-h-screen">{appContent}</div>;
 }
 
 export default function App() {

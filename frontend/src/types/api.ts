@@ -72,13 +72,21 @@ export interface UserSession {
   is_active: boolean;
 }
 
+export type EmailProvider = "brevo" | "resend" | "smtp" | "none";
+
 export interface PublicSystemSettings {
   organization_name: string;
   require_quote_on_create: RequireQuoteMode;
   approval_flow_mode: ApprovalFlowMode;
   enable_departments: boolean;
   enable_stock: boolean;
+  enable_email_notifications: boolean;
   auto_approve_limit_brl: number;
+}
+
+export interface AdminSystemSettings extends PublicSystemSettings {
+  email_provider?: EmailProvider;
+  email_provider_configured?: boolean;
 }
 
 export interface SessionInfo {
@@ -283,6 +291,7 @@ export interface SystemSettingsUpdatePayload {
   approval_flow_mode: ApprovalFlowMode;
   enable_departments: boolean;
   enable_stock: boolean;
+  enable_email_notifications: boolean;
   auto_approve_limit_brl: number;
 }
 

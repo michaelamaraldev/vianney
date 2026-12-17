@@ -153,8 +153,9 @@ export function LoginPage() {
         </Card>
       </motion.div>
 
-      <footer className="mt-8 text-center text-xs text-slate-400">
-        Associação de Assistência Social São João Vianney · Desde 1957 · Campinas - SP
+      <footer className="mt-8 space-y-1 text-center text-xs text-slate-400">
+        <p>Associação de Assistência Social São João Vianney · Desde 1957 · Campinas - SP</p>
+        <p>© 2026 Michael Amaral — Todos os direitos reservados.</p>
       </footer>
     </div>
   );
