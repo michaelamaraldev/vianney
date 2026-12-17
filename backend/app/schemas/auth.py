@@ -37,6 +37,7 @@ class PublicSystemSettingsRead(BaseModel):
     approval_flow_mode: ApprovalFlowModeEnum
     enable_departments: bool
     enable_stock: bool = True
+    enable_email_notifications: bool = True
     auto_approve_limit_brl: float = 0.0
 
 

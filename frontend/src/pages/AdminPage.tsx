@@ -160,6 +160,7 @@ export function AdminPage() {
   const [approvalMode, setApprovalMode] = useState<ApprovalFlowMode>("SINGLE");
   const [enableDepartments, setEnableDepartments] = useState(false);
   const [enableStock, setEnableStock] = useState(true);
+  const [enableEmailNotifications, setEnableEmailNotifications] = useState(true);
   const [autoApproveLimit, setAutoApproveLimit] = useState("0");
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
@@ -189,6 +190,7 @@ export function AdminPage() {
       setApprovalMode(settingsData.approval_flow_mode);
       setEnableDepartments(settingsData.enable_departments);
       setEnableStock(Boolean(settingsData.enable_stock));
+      setEnableEmailNotifications(settingsData.enable_email_notifications ?? true);
       setAutoApproveLimit(String(settingsData.auto_approve_limit_brl ?? 0));
     } catch (err) {
       setPageError(
@@ -613,6 +615,7 @@ export function AdminPage() {
         approval_flow_mode: approvalMode,
         enable_departments: enableDepartments,
         enable_stock: enableStock,
+        enable_email_notifications: enableEmailNotifications,
         auto_approve_limit_brl: normalizedLimit,
       });
       setOrgName(updated.organization_name);
@@ -620,6 +623,7 @@ export function AdminPage() {
       setApprovalMode(updated.approval_flow_mode);
       setEnableDepartments(updated.enable_departments);
       setEnableStock(Boolean(updated.enable_stock));
+      setEnableEmailNotifications(Boolean(updated.enable_email_notifications));
       setAutoApproveLimit(String(updated.auto_approve_limit_brl ?? 0));
 
       await refreshSession();
@@ -1207,6 +1211,25 @@ export function AdminPage() {
                       </span>
                       <span className="mt-0.5 block text-sm text-slate-600">
                         Exibe a aba Estoque para controlar lotes, datas de validade, alertas de estoque mínimo e baixa automática FEFO.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4">
+                  <label className="flex cursor-pointer items-start gap-3.5">
+                    <input
+                      type="checkbox"
+                      checked={enableEmailNotifications}
+                      onChange={(e) => setEnableEmailNotifications(e.target.checked)}
+                      className="mt-1 h-5 w-5 shrink-0 rounded border-slate-400 text-teal-700 focus:ring-teal-600"
+                    />
+                    <span>
+                      <span className="block text-base font-semibold text-[#0A1033]">
+                        Enviar notificações automáticas por e-mail
+                      </span>
+                      <span className="mt-0.5 block text-sm text-slate-600">
+                        Envia avisos automáticos para os usuários com e-mail cadastrado quando pedidos são criados, aprovados, rejeitados ou entregues.
                       </span>
                     </span>
                   </label>

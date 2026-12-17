@@ -52,6 +52,7 @@ def _build_session_info(db: Session, user: User) -> SessionInfoRead:
         ),
         enable_departments=bool(raw_settings.get("enable_departments", False)),
         enable_stock=bool(raw_settings.get("enable_stock", True)),
+        enable_email_notifications=bool(raw_settings.get("enable_email_notifications", True)),
         auto_approve_limit_brl=float(raw_settings.get("auto_approve_limit_brl", 0.0)),
     )
     return SessionInfoRead(user=user_read, settings=public_settings)

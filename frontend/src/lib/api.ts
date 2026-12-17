@@ -4,6 +4,7 @@ import type {
   AdminDepartmentCreatePayload,
   AdminDepartmentUpdatePayload,
   AdminPasswordResetResponse,
+  AdminSystemSettings,
   AdminUser,
   AdminUserCreatePayload,
   AdminUserCreateResponse,
@@ -14,7 +15,6 @@ import type {
   CatalogItemUpdatePayload,
   Category,
   Department,
-  PublicSystemSettings,
   PurchaseRequestCreate,
   PurchaseRequestDetail,
   PurchaseRequestListResponse,
@@ -337,10 +337,10 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  adminGetSettings: () => request<PublicSystemSettings>("/api/admin/settings"),
+  adminGetSettings: () => request<AdminSystemSettings>("/api/admin/settings"),
 
   adminUpdateSettings: (payload: SystemSettingsUpdatePayload) =>
-    request<PublicSystemSettings>("/api/admin/settings", {
+    request<AdminSystemSettings>("/api/admin/settings", {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
