@@ -248,3 +248,42 @@ def test_quote_route_end_to_end_with_supabase_backend(
     assert "application/pdf" in download_resp.headers.get("content-type", "")
     assert "attachment;" in download_resp.headers.get("content-disposition", "")
     assert "service-role-secret" not in str(download_resp.headers)
+
+
+def test_supabase_delete_file_outcomes() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler_ok(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(200, json={"message": "Successfully deleted"})
+
+    backend_ok = SupabaseStorageBackend(
+        supabase_url="https://demo.supabase.co/",
+        service_role_key="service-role-secret",
+        bucket="quotes",
+        transport=httpx.MockTransport(handler_ok),
+    )
+    assert asyncio.run(backend_ok.delete_file("quotes/abc.pdf")) is True
+    assert len(captured) == 1
+    assert captured[0].method == "DELETE"
+    assert str(captured[0].url) == "https://demo.supabase.co/storage/v1/object/quotes/quotes/abc.pdf"
+
+    backend_missing = SupabaseStorageBackend(
+        supabase_url="https://demo.supabase.co",
+        service_role_key="service-role-secret",
+        bucket="quotes",
+        transport=httpx.MockTransport(lambda _req: httpx.Response(404)),
+    )
+    assert asyncio.run(backend_missing.delete_file("quotes/missing.pdf")) is False
+
+    def handler_network_err(_req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection failed")
+
+    backend_err = SupabaseStorageBackend(
+        supabase_url="https://demo.supabase.co",
+        service_role_key="service-role-secret",
+        bucket="quotes",
+        transport=httpx.MockTransport(handler_network_err),
+    )
+    assert asyncio.run(backend_err.delete_file("quotes/err.pdf")) is False
+
