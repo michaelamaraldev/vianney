@@ -48,6 +48,8 @@ class ApprovalDecisionEnum(str, Enum):
 
 class TimelineEventTypeEnum(str, Enum):
     CREATED = "CREATED"
+    UPDATED = "UPDATED"
+    COMMENT = "COMMENT"
     QUOTE_ADDED = "QUOTE_ADDED"
     APPROVED = "APPROVED"
     REJECTED = "REJECTED"

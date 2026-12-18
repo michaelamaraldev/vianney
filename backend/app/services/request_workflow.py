@@ -16,6 +16,7 @@ from app.models.entities import (
     RequestQuote,
     RequestTimeline,
     StockLot,
+    StockMovement,
     User,
     utcnow,
 )
@@ -39,7 +40,9 @@ from app.schemas.requests import (
     PurchaseRequestDetailRead,
     PurchaseRequestListResponse,
     PurchaseRequestSummaryRead,
+    PurchaseRequestUpdate,
     RejectRequestPayload,
+    RequestCommentPayload,
     RequestQuoteRead,
     validate_safe_http_url,
 )
@@ -255,6 +258,7 @@ def _build_filtered_requests_query(
     *,
     scope: str = "mine",
     status_filter: RequestStatusEnum | str | None = None,
+    exclude_inactive: bool = False,
     category_id: int | None = None,
     department_id: int | None = None,
     urgency: UrgencyEnum | str | None = None,
@@ -282,6 +286,12 @@ def _build_filtered_requests_query(
         query = query.filter(PurchaseRequest.requester_id == user.id)
         if normalized_status:
             query = query.filter(PurchaseRequest.status == normalized_status)
+        elif exclude_inactive:
+            query = query.filter(
+                PurchaseRequest.status.notin_(
+                    [RequestStatusEnum.CANCELADO.value, RequestStatusEnum.REJEITADO.value]
+                )
+            )
     elif normalized_scope == "to_approve":
         allowed_statuses: set[str] = set()
         if RoleEnum.ADMIN.value in user_roles:
@@ -318,6 +328,12 @@ def _build_filtered_requests_query(
     else:  # scope == "all"
         if normalized_status:
             query = query.filter(PurchaseRequest.status == normalized_status)
+        elif exclude_inactive:
+            query = query.filter(
+                PurchaseRequest.status.notin_(
+                    [RequestStatusEnum.CANCELADO.value, RequestStatusEnum.REJEITADO.value]
+                )
+            )
 
     if category_id is not None:
         query = query.filter(PurchaseRequest.category_id == category_id)
@@ -502,6 +518,7 @@ def list_purchase_requests(
     *,
     scope: str = "mine",
     status_filter: RequestStatusEnum | str | None = None,
+    exclude_inactive: bool = False,
     category_id: int | None = None,
     department_id: int | None = None,
     urgency: UrgencyEnum | str | None = None,
@@ -519,6 +536,7 @@ def list_purchase_requests(
         user,
         scope=scope,
         status_filter=status_filter,
+        exclude_inactive=exclude_inactive,
         category_id=category_id,
         department_id=department_id,
         urgency=urgency,
@@ -1077,12 +1095,245 @@ def cancel_purchase_request(
     return _hydrate_request_detail(db, reloaded)
 
 
+def update_purchase_request(
+    db: Session,
+    user: User,
+    request_id: int,
+    payload: PurchaseRequestUpdate,
+) -> PurchaseRequest:
+    req = _load_request_for_detail(db, request_id)
+    user_roles = _user_role_set(user)
+    is_admin = RoleEnum.ADMIN.value in user_roles
+
+    if not is_admin and req.requester_id != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas o solicitante ou um administrador pode editar este pedido.",
+        )
+    if req.status != RequestStatusEnum.AGUARDANDO_APROVACAO.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Só é possível editar pedidos que ainda estejam aguardando aprovação.",
+        )
+
+    category = db.get(Category, payload.category_id)
+    if category is None or not category.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Categoria inválida ou inativa.",
+        )
+
+    department_id = payload.department_id
+    if department_id is not None:
+        department = db.get(Department, department_id)
+        if department is None or not department.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Departamento inválido ou inativo.",
+            )
+
+    sys_settings = get_all_system_settings(db)
+    require_quote_mode = str(
+        sys_settings.get("require_quote_on_create", RequireQuoteModeEnum.NONE.value)
+    )
+    if require_quote_mode in {
+        RequireQuoteModeEnum.VALUE_ONLY.value,
+        RequireQuoteModeEnum.VALUE_OR_FILE.value,
+        RequireQuoteModeEnum.VALUE_AND_FILE.value,
+    } and payload.estimated_total_brl is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Informe o valor estimado (orçamento) para salvar este pedido.",
+        )
+
+    changed_fields: list[str] = []
+    if req.item_name != payload.item_name:
+        changed_fields.append("item")
+        req.item_name = payload.item_name
+    if req.item_details != payload.item_details:
+        changed_fields.append("detalhes")
+        req.item_details = payload.item_details
+    if req.quantity != payload.quantity or req.unit != payload.unit.value:
+        changed_fields.append("quantidade")
+        req.quantity = payload.quantity
+        req.unit = payload.unit.value
+    if req.category_id != category.id:
+        changed_fields.append("categoria")
+        req.category_id = category.id
+    if req.department_id != department_id:
+        changed_fields.append("departamento")
+        req.department_id = department_id
+    if req.urgency != payload.urgency.value or req.urgency_reason != payload.urgency_reason:
+        changed_fields.append("urgência")
+        req.urgency = payload.urgency.value
+        req.urgency_reason = (
+            payload.urgency_reason if payload.urgency == UrgencyEnum.URGENTE else None
+        )
+    if req.estimated_total_brl != payload.estimated_total_brl:
+        changed_fields.append("valor estimado")
+        req.estimated_total_brl = payload.estimated_total_brl
+    if req.supplier_name != payload.supplier_name:
+        changed_fields.append("fornecedor")
+        req.supplier_name = payload.supplier_name
+    if req.suggestion_url != payload.suggestion_url:
+        changed_fields.append("link de referência")
+        req.suggestion_url = payload.suggestion_url
+
+    if changed_fields:
+        summary = ", ".join(changed_fields)
+        _add_timeline_event(
+            db,
+            request_id=req.id,
+            actor_user_id=user.id,
+            event_type=TimelineEventTypeEnum.UPDATED,
+            from_status=req.status,
+            to_status=req.status,
+            message=f"{user.full_name} editou o pedido ({summary}).",
+        )
+        db.commit()
+
+    reloaded = _load_request_for_detail(db, req.id)
+    return _hydrate_request_detail(db, reloaded)
+
+
+def add_comment_to_request(
+    db: Session,
+    user: User,
+    request_id: int,
+    payload: RequestCommentPayload,
+) -> PurchaseRequest:
+    req = _load_request_for_detail(db, request_id)
+    if _is_only_requester(user) and req.requester_id != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Você não tem permissão para comentar neste pedido.",
+        )
+
+    closed_statuses = {
+        RequestStatusEnum.CANCELADO.value,
+        RequestStatusEnum.REJEITADO.value,
+        RequestStatusEnum.CONCLUIDO.value,
+    }
+    if req.status in closed_statuses:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é possível adicionar recados em pedidos encerrados.",
+        )
+
+    _add_timeline_event(
+        db,
+        request_id=req.id,
+        actor_user_id=user.id,
+        event_type=TimelineEventTypeEnum.COMMENT,
+        from_status=req.status,
+        to_status=req.status,
+        message=payload.comment,
+    )
+    db.commit()
+    reloaded = _load_request_for_detail(db, req.id)
+    return _hydrate_request_detail(db, reloaded)
+
+
+DELETABLE_INACTIVE_STATUSES = {
+    RequestStatusEnum.CANCELADO.value,
+    RequestStatusEnum.REJEITADO.value,
+}
+
+
+def delete_inactive_purchase_request(
+    db: Session,
+    user: User,
+    request_id: int,
+) -> tuple[int, list[str]]:
+    if RoleEnum.ADMIN.value not in _user_role_set(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas administradores podem excluir pedidos permanentemente.",
+        )
+
+    req = _load_request_for_detail(db, request_id)
+    if req.status not in DELETABLE_INACTIVE_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Apenas pedidos cancelados ou rejeitados podem ser excluídos.",
+        )
+
+    has_stock_link = (
+        db.query(StockLot.id).filter(StockLot.request_id == req.id).first() is not None
+        or db.query(StockMovement.id).filter(StockMovement.request_id == req.id).first() is not None
+    )
+    if has_stock_link:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este pedido possui vínculo no estoque e não pode ser excluído.",
+        )
+
+    storage_keys = [q.file_storage_key for q in req.quotes if q.file_storage_key]
+    deleted_id = req.id
+    db.delete(req)
+    db.commit()
+    return deleted_id, storage_keys
+
+
+def cleanup_inactive_purchase_requests(
+    db: Session,
+    user: User,
+) -> tuple[int, list[str]]:
+    if RoleEnum.ADMIN.value not in _user_role_set(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas administradores podem limpar pedidos cancelados ou rejeitados.",
+        )
+
+    candidates = (
+        db.query(PurchaseRequest)
+        .options(selectinload(PurchaseRequest.quotes))
+        .filter(PurchaseRequest.status.in_(sorted(DELETABLE_INACTIVE_STATUSES)))
+        .all()
+    )
+    if not candidates:
+        return 0, []
+
+    candidate_ids = [item.id for item in candidates]
+    linked_lot_ids = {
+        row[0]
+        for row in db.query(StockLot.request_id)
+        .filter(StockLot.request_id.in_(candidate_ids))
+        .all()
+        if row[0] is not None
+    }
+    linked_mov_ids = {
+        row[0]
+        for row in db.query(StockMovement.request_id)
+        .filter(StockMovement.request_id.in_(candidate_ids))
+        .all()
+        if row[0] is not None
+    }
+    protected_ids = linked_lot_ids | linked_mov_ids
+
+    storage_keys: list[str] = []
+    deleted_count = 0
+    for req in candidates:
+        if req.id in protected_ids:
+            continue
+        for quote in req.quotes:
+            if quote.file_storage_key:
+                storage_keys.append(quote.file_storage_key)
+        db.delete(req)
+        deleted_count += 1
+
+    if deleted_count > 0:
+        db.commit()
+    return deleted_count, storage_keys
+
+
 def export_requests_csv(
     db: Session,
     user: User,
     *,
     scope: str = "all",
     status_filter: RequestStatusEnum | str | None = None,
+    exclude_inactive: bool = False,
     category_id: int | None = None,
     department_id: int | None = None,
     urgency: UrgencyEnum | str | None = None,
@@ -1095,6 +1346,7 @@ def export_requests_csv(
         user,
         scope=scope,
         status_filter=status_filter,
+        exclude_inactive=exclude_inactive,
         category_id=category_id,
         department_id=department_id,
         urgency=urgency,

@@ -541,3 +541,325 @@ def test_export_csv_ptbr_format(client: TestClient, db_session: Session) -> None
     assert "Arroz Tipo 1 5kg" in decoded
     assert "289,90" in decoded
     assert "275,50" in decoded
+
+
+def test_edit_request_while_awaiting_approval(client: TestClient, db_session: Session) -> None:
+    run_seed(db_session, with_demo_users=True)
+    cat_id = _get_first_category_id(db_session)
+    _create_user(
+        db_session,
+        username="joao.educador",
+        full_name="João Educador",
+        roles=[RoleEnum.SOLICITANTE],
+    )
+    _create_user(
+        db_session,
+        username="chefe.admin",
+        full_name="Admin Teste",
+        roles=[RoleEnum.ADMIN],
+    )
+
+    _login(client, "maria.silva")
+    created = client.post(
+        "/api/requests",
+        json={
+            "category_id": cat_id,
+            "item_name": "Lápis Preto HB",
+            "quantity": "10",
+            "unit": "un",
+            "estimated_total_brl": "20.00",
+        },
+    )
+    assert created.status_code == 201
+    req_id = created.json()["id"]
+
+    # Outro solicitante não pode editar -> 403
+    _login(client, "joao.educador")
+    forbidden_edit = client.patch(
+        f"/api/requests/{req_id}",
+        json={
+            "category_id": cat_id,
+            "item_name": "Tentativa indevida",
+            "quantity": "10",
+            "unit": "un",
+        },
+    )
+    assert forbidden_edit.status_code == 403
+
+    # URL maliciosa -> 422
+    _login(client, "maria.silva")
+    bad_url = client.patch(
+        f"/api/requests/{req_id}",
+        json={
+            "category_id": cat_id,
+            "item_name": "Lápis Preto HB",
+            "quantity": "10",
+            "unit": "un",
+            "suggestion_url": "javascript:alert(1)",
+        },
+    )
+    assert bad_url.status_code == 422
+
+    # Solicitante dona edita enquanto AGUARDANDO_APROVACAO -> 200 + evento UPDATED
+    owner_edit = client.patch(
+        f"/api/requests/{req_id}",
+        json={
+            "category_id": cat_id,
+            "item_name": "Lápis Preto Nº 2",
+            "quantity": "20",
+            "unit": "un",
+            "estimated_total_brl": "38.50",
+            "supplier_name": "Papelaria da Esquina",
+        },
+    )
+    assert owner_edit.status_code == 200, owner_edit.text
+    edited = owner_edit.json()
+    assert edited["item_name"] == "Lápis Preto Nº 2"
+    assert Decimal(str(edited["quantity"])) == Decimal("20")
+    assert Decimal(str(edited["estimated_total_brl"])) == Decimal("38.50")
+    assert any(ev["event_type"] == "UPDATED" for ev in edited["timeline_events"])
+
+    # Admin também pode editar enquanto AGUARDANDO_APROVACAO
+    _login(client, "chefe.admin")
+    admin_edit = client.patch(
+        f"/api/requests/{req_id}",
+        json={
+            "category_id": cat_id,
+            "item_name": "Lápis Preto Nº 2",
+            "quantity": "20",
+            "unit": "un",
+            "estimated_total_brl": "38.50",
+            "supplier_name": "Papelaria da Esquina",
+            "item_details": "Caixa fechada com apontador",
+        },
+    )
+    assert admin_edit.status_code == 200, admin_edit.text
+    assert admin_edit.json()["item_details"] == "Caixa fechada com apontador"
+
+    # Após aprovado, ninguém pode editar -> 400
+    _login(client, "carlos.coord")
+    assert client.post(f"/api/requests/{req_id}/approve", json={}).status_code == 200
+
+    _login(client, "maria.silva")
+    after_approve = client.patch(
+        f"/api/requests/{req_id}",
+        json={
+            "category_id": cat_id,
+            "item_name": "Mudança tardia",
+            "quantity": "20",
+            "unit": "un",
+        },
+    )
+    assert after_approve.status_code == 400
+
+
+def test_request_timeline_comments_and_restrictions(client: TestClient, db_session: Session) -> None:
+    run_seed(db_session, with_demo_users=True)
+    cat_id = _get_first_category_id(db_session)
+    _create_user(
+        db_session,
+        username="joao.educador",
+        full_name="João Educador",
+        roles=[RoleEnum.SOLICITANTE],
+    )
+
+    _login(client, "maria.silva")
+    created = client.post(
+        "/api/requests",
+        json={
+            "category_id": cat_id,
+            "item_name": "Cartolina Branca",
+            "quantity": "30",
+            "unit": "un",
+            "estimated_total_brl": "45.00",
+        },
+    )
+    assert created.status_code == 201
+    req_id = created.json()["id"]
+
+    # Solicitante envia recado -> 201 + evento COMMENT
+    c1 = client.post(
+        f"/api/requests/{req_id}/comments",
+        json={"comment": "Se não tiver branca, pode ser creme."},
+    )
+    assert c1.status_code == 201, c1.text
+    assert any(
+        ev["event_type"] == "COMMENT" and "creme" in ev["message"]
+        for ev in c1.json()["timeline_events"]
+    )
+
+    # Outro solicitante não vê nem comenta -> 403
+    _login(client, "joao.educador")
+    c_forbidden = client.post(
+        f"/api/requests/{req_id}/comments",
+        json={"comment": "Comentário indevido"},
+    )
+    assert c_forbidden.status_code == 403
+
+    # Comprador pode comentar
+    _login(client, "ana.compras")
+    c2 = client.post(
+        f"/api/requests/{req_id}/comments",
+        json={"comment": "Anotado! Vou verificar na loja amanhã."},
+    )
+    assert c2.status_code == 201, c2.text
+    comment_events = [ev for ev in c2.json()["timeline_events"] if ev["event_type"] == "COMMENT"]
+    assert len(comment_events) == 2
+
+    # Após cancelado, não permite novos recados -> 400
+    _login(client, "maria.silva")
+    assert (
+        client.post(
+            f"/api/requests/{req_id}/cancel",
+            json={"reason": "Achamos cartolinas na sala 3"},
+        ).status_code
+        == 200
+    )
+    c_closed = client.post(
+        f"/api/requests/{req_id}/comments",
+        json={"comment": "Recado após cancelamento"},
+    )
+    assert c_closed.status_code == 400
+
+
+def test_exclude_inactive_filter_and_permanent_deletion(
+    client: TestClient,
+    db_session: Session,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    upload_dir = tmp_path / "uploads"
+    monkeypatch.setattr(settings, "LOCAL_UPLOAD_DIR", str(upload_dir))
+    run_seed(db_session, with_demo_users=True)
+    cat_id = _get_first_category_id(db_session)
+    _create_user(
+        db_session,
+        username="chefe.admin",
+        full_name="Admin Teste",
+        roles=[RoleEnum.ADMIN],
+    )
+
+    _login(client, "maria.silva")
+
+    # Pedido 1: ficará AGUARDANDO_APROVACAO (ativo)
+    r_active = client.post(
+        "/api/requests",
+        json={
+            "category_id": cat_id,
+            "item_name": "Item Ativo",
+            "quantity": "1",
+            "unit": "un",
+            "estimated_total_brl": "100.00",
+        },
+    ).json()["id"]
+
+    # Pedido 2: será CANCELADO com anexo PDF
+    r_cancelled = client.post(
+        "/api/requests",
+        json={
+            "category_id": cat_id,
+            "item_name": "Item Cancelado",
+            "quantity": "2",
+            "unit": "un",
+            "estimated_total_brl": "50.00",
+        },
+    ).json()["id"]
+
+    pdf_bytes = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
+    up1 = client.post(
+        f"/api/requests/{r_cancelled}/quotes",
+        data={"quote_type": "ESTIMATIVA_SOLICITANTE"},
+        files={"file": ("cancelado.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert up1.status_code == 201
+    assert (
+        client.post(
+            f"/api/requests/{r_cancelled}/cancel",
+            json={"reason": "Pedido criado em duplicidade"},
+        ).status_code
+        == 200
+    )
+
+    # Pedido 3: será REJEITADO com anexo PDF
+    r_rejected = client.post(
+        "/api/requests",
+        json={
+            "category_id": cat_id,
+            "item_name": "Item Rejeitado",
+            "quantity": "3",
+            "unit": "un",
+            "estimated_total_brl": "75.00",
+        },
+    ).json()["id"]
+    up2 = client.post(
+        f"/api/requests/{r_rejected}/quotes",
+        data={"quote_type": "ESTIMATIVA_SOLICITANTE"},
+        files={"file": ("rejeitado.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert up2.status_code == 201
+
+    _login(client, "carlos.coord")
+    assert (
+        client.post(
+            f"/api/requests/{r_rejected}/reject",
+            json={"reason": "Fora do orçamento deste mês"},
+        ).status_code
+        == 200
+    )
+
+    # Filtro exclude_inactive=true oculta CANCELADO e REJEITADO na listagem e no CSV
+    list_all = client.get("/api/requests", params={"scope": "all"})
+    assert list_all.status_code == 200
+    assert list_all.json()["total_count"] == 3
+
+    list_active = client.get("/api/requests", params={"scope": "all", "exclude_inactive": "true"})
+    assert list_active.status_code == 200
+    assert [it["id"] for it in list_active.json()["items"]] == [r_active]
+    assert Decimal(str(list_active.json()["total_estimated_brl"])) == Decimal("100.00")
+
+    # Status explícito CANCELADO tem precedência sobre exclude_inactive=true
+    list_only_cancelled = client.get(
+        "/api/requests",
+        params={"scope": "all", "status": "CANCELADO", "exclude_inactive": "true"},
+    )
+    assert list_only_cancelled.status_code == 200
+    assert [it["id"] for it in list_only_cancelled.json()["items"]] == [r_cancelled]
+
+    csv_active = client.get(
+        "/api/requests/export.csv",
+        params={"scope": "all", "exclude_inactive": "true"},
+    )
+    assert csv_active.status_code == 200
+    csv_text = csv_active.content.decode("utf-8")
+    assert "Item Ativo" in csv_text
+    assert "Item Cancelado" not in csv_text
+    assert "Item Rejeitado" not in csv_text
+
+    # Não-admin não pode excluir nem limpar -> 403
+    assert client.delete(f"/api/requests/{r_cancelled}").status_code == 403
+    assert client.post("/api/requests/cleanup-inactive").status_code == 403
+
+    # Admin não pode excluir pedido ativo -> 400
+    _login(client, "chefe.admin")
+    assert client.delete(f"/api/requests/{r_active}").status_code == 400
+
+    # Confirma que os 2 arquivos existem em disco antes da exclusão
+    stored_files_before = list(upload_dir.rglob("*.pdf"))
+    assert len(stored_files_before) == 2
+
+    # Admin exclui individualmente o pedido CANCELADO + remove arquivo do disco
+    del_one = client.delete(f"/api/requests/{r_cancelled}")
+    assert del_one.status_code == 200, del_one.text
+    assert del_one.json() == {"deleted_id": r_cancelled, "deleted_files": 1}
+    assert client.get(f"/api/requests/{r_cancelled}").status_code == 404
+    assert len(list(upload_dir.rglob("*.pdf"))) == 1
+
+    # Admin executa limpeza em lote -> remove o REJEITADO + arquivo restante, preservando o ativo
+    cleanup = client.post("/api/requests/cleanup-inactive")
+    assert cleanup.status_code == 200, cleanup.text
+    assert cleanup.json() == {"deleted_count": 1, "deleted_files": 1}
+    assert len(list(upload_dir.rglob("*.pdf"))) == 0
+
+    remaining = client.get("/api/requests", params={"scope": "all"}).json()
+    assert [it["id"] for it in remaining["items"]] == [r_active]
+
