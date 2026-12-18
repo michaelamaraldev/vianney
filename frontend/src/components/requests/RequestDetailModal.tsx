@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -11,10 +11,14 @@ import {
   MessageCircle,
   PackagePlus,
   Paperclip,
+  Pencil,
   Plus,
+  Printer,
+  Send,
   ShoppingCart,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
   Truck,
   Upload,
   UserCheck,
@@ -29,15 +33,20 @@ import {
   formatQuantity,
 } from "../../lib/formatters";
 import { compressImageIfNeeded } from "../../lib/imageCompression";
+import { printPurchaseRequest } from "../../lib/printRequest";
 import {
   QUOTE_TYPE_LABELS,
   ROLE_LABELS,
   STATUS_LABELS,
   STATUS_TONES,
   type CatalogItem,
+  type Category,
+  type Department,
   type PurchaseRequestDetail,
   type QuoteType,
   type Role,
+  type Unit,
+  type Urgency,
 } from "../../types/api";
 import {
   AlertBox,
@@ -50,6 +59,15 @@ import {
   SlideOverDrawer,
   Textarea,
 } from "../ui/primitives";
+
+const UNIT_OPTIONS: { value: Unit; label: string }[] = [
+  { value: "un", label: "Unidade (un)" },
+  { value: "pct", label: "Pacote (pct)" },
+  { value: "cx", label: "Caixa (cx)" },
+  { value: "kg", label: "Quilo (kg)" },
+  { value: "L", label: "Litro (L)" },
+  { value: "resma", label: "Resma" },
+];
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const ACCEPTED_FILE_TYPES = ".pdf,.jpg,.jpeg,.png,.webp";
@@ -141,6 +159,31 @@ export function RequestDetailModal({
   const [cancelReason, setCancelReason] = useState("");
   const [isCancelling, setIsCancelling] = useState(false);
 
+  // Edicao de pedido (enquanto AGUARDANDO_APROVACAO)
+  const [isEditing, setIsEditing] = useState(false);
+  const [editCategories, setEditCategories] = useState<Category[]>([]);
+  const [editDepartments, setEditDepartments] = useState<Department[]>([]);
+  const [editItemName, setEditItemName] = useState("");
+  const [editQuantity, setEditQuantity] = useState("");
+  const [editUnit, setEditUnit] = useState<Unit>("un");
+  const [editCategoryId, setEditCategoryId] = useState("");
+  const [editDepartmentId, setEditDepartmentId] = useState("");
+  const [editUrgency, setEditUrgency] = useState<Urgency>("NORMAL");
+  const [editUrgencyReason, setEditUrgencyReason] = useState("");
+  const [editEstimatedInput, setEditEstimatedInput] = useState("");
+  const [editSupplier, setEditSupplier] = useState("");
+  const [editSuggestionUrl, setEditSuggestionUrl] = useState("");
+  const [editDetails, setEditDetails] = useState("");
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  // Recado na linha do tempo
+  const [commentText, setCommentText] = useState("");
+  const [isPostingComment, setIsPostingComment] = useState(false);
+
+  // Exclusao permanente (Admin, CANCELADO/REJEITADO)
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   // Entrada no Estoque
   const [stockCatalogItems, setStockCatalogItems] = useState<CatalogItem[]>([]);
   const [isLoadingStockItems, setIsLoadingStockItems] = useState(false);
@@ -169,6 +212,9 @@ export function RequestDetailModal({
     setQuoteFile(null);
     setShowCancelForm(false);
     setCancelReason("");
+    setIsEditing(false);
+    setCommentText("");
+    setShowDeleteConfirm(false);
     setSelectedStockItemId("");
     setStockExpiryDate("");
     setStockEntryNotes("");
@@ -243,6 +289,7 @@ export function RequestDetailModal({
   }, [canRegisterStockEntry, detail?.id]);
 
   const isRequester = Boolean(user && detail && user.id === detail.requester.id);
+  const isAdmin = hasAnyRole("ADMIN");
 
   const canApproveOrReject = Boolean(
     detail &&
@@ -272,6 +319,21 @@ export function RequestDetailModal({
   const isTerminalStatus = Boolean(
     detail && (detail.status === "REJEITADO" || detail.status === "CANCELADO"),
   );
+
+  const canEdit = Boolean(
+    detail &&
+      detail.status === "AGUARDANDO_APROVACAO" &&
+      (isRequester || isAdmin),
+  );
+
+  const canComment = Boolean(
+    detail &&
+      detail.status !== "CANCELADO" &&
+      detail.status !== "REJEITADO" &&
+      detail.status !== "CONCLUIDO",
+  );
+
+  const canDelete = Boolean(detail && isAdmin && isTerminalStatus);
 
   const canAddQuote = Boolean(
     detail &&
@@ -650,6 +712,165 @@ export function RequestDetailModal({
       );
     } finally {
       setIsCancelling(false);
+    }
+  }
+
+  async function openEditMode() {
+    if (!detail) return;
+    setActionError(null);
+    setActionSuccess(null);
+    setEditItemName(detail.item_name);
+    setEditQuantity(String(detail.quantity));
+    setEditUnit(detail.unit);
+    setEditCategoryId(String(detail.category.id));
+    setEditDepartmentId(detail.department ? String(detail.department.id) : "");
+    setEditUrgency(detail.urgency);
+    setEditUrgencyReason(detail.urgency_reason ?? "");
+    setEditEstimatedInput(
+      detail.estimated_total_brl !== null && detail.estimated_total_brl !== undefined
+        ? String(detail.estimated_total_brl).replace(".", ",")
+        : "",
+    );
+    setEditSupplier(detail.supplier_name ?? "");
+    setEditSuggestionUrl(detail.suggestion_url ?? "");
+    setEditDetails(detail.item_details ?? "");
+    setIsEditing(true);
+
+    try {
+      const [cats, depts] = await Promise.all([
+        api.listCategories(),
+        settings?.enable_departments ? api.listDepartments() : Promise.resolve([]),
+      ]);
+      setEditCategories(cats);
+      setEditDepartments(depts);
+    } catch {
+      // Nao impede edicao dos demais campos
+    }
+  }
+
+  async function handleSaveEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!detail || isSavingEdit) return;
+
+    const trimmedName = editItemName.trim();
+    if (trimmedName.length < 2) {
+      setActionError("Informe o nome do item com pelo menos 2 caracteres.");
+      return;
+    }
+
+    const parsedQty = Number(editQuantity.replace(",", "."));
+    if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+      setActionError("Informe uma quantidade válida maior que zero.");
+      return;
+    }
+
+    const parsedEstimated = parseOptionalBrl(editEstimatedInput);
+    if (parsedEstimated === "invalid") {
+      setActionError("Valor estimado inválido. Use formato como 120,50.");
+      return;
+    }
+
+    const trimmedUrl = editSuggestionUrl.trim();
+    if (trimmedUrl && !isSafeHttpUrl(trimmedUrl)) {
+      setActionError("O link de referência deve começar com http:// ou https://.");
+      return;
+    }
+
+    if (editUrgency === "URGENTE" && editUrgencyReason.trim().length < 10) {
+      setActionError(
+        "Para pedidos urgentes, informe a justificativa com pelo menos 10 caracteres.",
+      );
+      return;
+    }
+
+    setIsSavingEdit(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const updated = await api.updateRequest(detail.id, {
+        item_name: trimmedName,
+        quantity: parsedQty,
+        unit: editUnit,
+        category_id: Number(editCategoryId) || detail.category.id,
+        department_id:
+          settings?.enable_departments && editDepartmentId
+            ? Number(editDepartmentId)
+            : null,
+        urgency: editUrgency,
+        urgency_reason:
+          editUrgency === "URGENTE" ? editUrgencyReason.trim() : null,
+        estimated_total_brl: parsedEstimated,
+        supplier_name: editSupplier.trim() || null,
+        suggestion_url: trimmedUrl || null,
+        item_details: editDetails.trim() || null,
+      });
+      setDetail(updated);
+      setIsEditing(false);
+      const editMsg = "Pedido atualizado com sucesso!";
+      setActionSuccess(editMsg);
+      toast.success(editMsg);
+      onUpdated();
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível salvar as alterações do pedido.",
+      );
+    } finally {
+      setIsSavingEdit(false);
+    }
+  }
+
+  async function handleAddComment(e: FormEvent) {
+    e.preventDefault();
+    if (!detail || isPostingComment) return;
+    const trimmed = commentText.trim();
+    if (trimmed.length < 2) {
+      setActionError("Escreva um recado com pelo menos 2 caracteres.");
+      return;
+    }
+
+    setIsPostingComment(true);
+    setActionError(null);
+    try {
+      const updated = await api.addRequestComment(detail.id, trimmed);
+      setDetail(updated);
+      setCommentText("");
+      toast.success("Recado registrado na linha do tempo.");
+      onUpdated();
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível enviar o recado.",
+      );
+    } finally {
+      setIsPostingComment(false);
+    }
+  }
+
+  async function handleDeleteRequest() {
+    if (!detail || isDeleting) return;
+    setIsDeleting(true);
+    setActionError(null);
+    try {
+      const res = await api.deleteRequest(detail.id);
+      const filesNote =
+        res.deleted_files > 0
+          ? ` (${res.deleted_files} anexo(s) removido(s))`
+          : "";
+      toast.success(`Pedido #${res.deleted_id} excluído permanentemente${filesNote}.`);
+      setShowDeleteConfirm(false);
+      onUpdated();
+      onClose();
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível excluir o pedido.",
+      );
+    } finally {
+      setIsDeleting(false);
     }
   }
 
@@ -1328,110 +1549,345 @@ export function RequestDetailModal({
 
             {/* Dados do Pedido */}
             <section className="space-y-4">
-              <h3 className="font-display text-sm font-semibold uppercase tracking-wider text-slate-500">
-                Dados do Pedido
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-semibold uppercase tracking-wider text-slate-500">
+                  Dados do Pedido
+                </h3>
 
-              <dl className="grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <dt className="text-xs font-medium text-slate-500">
-                    Item solicitado
-                  </dt>
-                  <dd className="mt-0.5 font-display text-base font-semibold text-[#0A1033]">
-                    {detail.item_name}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-xs font-medium text-slate-500">
-                    Quantidade
-                  </dt>
-                  <dd className="mt-0.5 text-sm font-medium text-[#0A1033] tabular-nums">
-                    {formatQuantity(detail.quantity, detail.unit)}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-xs font-medium text-slate-500">
-                    Categoria
-                  </dt>
-                  <dd className="mt-0.5 text-sm font-medium text-[#0A1033]">
-                    {detail.category.name}
-                  </dd>
-                </div>
-
-                {detail.department && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-xs font-medium text-slate-500">
-                      Setor / Departamento
-                    </dt>
-                    <dd className="mt-0.5 text-sm font-medium text-[#0A1033]">
-                      {detail.department.name}
-                    </dd>
-                  </div>
+                {canEdit && !isEditing && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void openEditMode()}
+                    className="min-h-8 px-3 py-1.5 text-xs"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Editar pedido</span>
+                  </Button>
                 )}
+              </div>
 
-                <div>
-                  <dt className="text-xs font-medium text-slate-500">
-                    Valor estimado
-                  </dt>
-                  <dd className="mt-0.5 text-sm font-semibold text-[#0A1033] tabular-nums">
-                    {formatCurrencyBRL(detail.estimated_total_brl)}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-xs font-medium text-slate-500">
-                    Valor pago
-                  </dt>
-                  <dd className="mt-0.5 text-sm font-semibold text-emerald-700 tabular-nums">
-                    {formatCurrencyBRL(detail.paid_total_brl)}
-                  </dd>
-                </div>
-
-                {detail.supplier_name && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-xs font-medium text-slate-500">
-                      Fornecedor / Loja
-                    </dt>
-                    <dd className="mt-0.5 text-sm font-medium text-[#0A1033]">
-                      {detail.supplier_name}
-                    </dd>
+              {canEdit && isEditing ? (
+                <form
+                  onSubmit={(e) => void handleSaveEdit(e)}
+                  className="space-y-3.5 rounded-xl border border-[#147E89]/30 bg-[#EBF7F8]/40 p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-display text-sm font-semibold text-[#0A1033]">
+                      Editar dados do pedido
+                    </h4>
+                    <span className="text-xs text-slate-500">
+                      Disponível enquanto aguarda aprovação
+                    </span>
                   </div>
-                )}
 
-                {detail.item_details && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-xs font-medium text-slate-500">
-                      Detalhes / Especificação
-                    </dt>
-                    <dd className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-slate-700">
-                      {detail.item_details}
-                    </dd>
+                  <div>
+                    <Label htmlFor="edit-item-name" required>
+                      Item solicitado
+                    </Label>
+                    <Input
+                      id="edit-item-name"
+                      type="text"
+                      value={editItemName}
+                      onChange={(e) => setEditItemName(e.target.value)}
+                      disabled={isSavingEdit}
+                      required
+                    />
                   </div>
-                )}
 
-                {detail.suggestion_url && isSafeHttpUrl(detail.suggestion_url) && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-xs font-medium text-slate-500">
-                      Link de sugestão
-                    </dt>
-                    <dd className="mt-1">
-                      <a
-                        href={detail.suggestion_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#147E89] underline decoration-[#147E89]/40 underline-offset-2 transition-colors duration-150 hover:text-[#0F6B75]"
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="edit-quantity" required>
+                        Quantidade
+                      </Label>
+                      <Input
+                        id="edit-quantity"
+                        type="text"
+                        inputMode="decimal"
+                        value={editQuantity}
+                        onChange={(e) => setEditQuantity(e.target.value)}
+                        disabled={isSavingEdit}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="edit-unit" required>
+                        Unidade
+                      </Label>
+                      <Select
+                        id="edit-unit"
+                        value={editUnit}
+                        onChange={(e) => setEditUnit(e.target.value as Unit)}
+                        disabled={isSavingEdit}
                       >
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="break-all">
-                          Abrir link sugerido do produto
-                        </span>
-                      </a>
+                        {UNIT_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="edit-category" required>
+                        Categoria
+                      </Label>
+                      <Select
+                        id="edit-category"
+                        value={editCategoryId}
+                        onChange={(e) => setEditCategoryId(e.target.value)}
+                        disabled={isSavingEdit}
+                      >
+                        {editCategories.length > 0 ? (
+                          editCategories.map((cat) => (
+                            <option key={cat.id} value={String(cat.id)}>
+                              {cat.name}
+                            </option>
+                          ))
+                        ) : (
+                          <option value={String(detail.category.id)}>
+                            {detail.category.name}
+                          </option>
+                        )}
+                      </Select>
+                    </div>
+
+                    {settings?.enable_departments && (
+                      <div>
+                        <Label htmlFor="edit-department">
+                          Setor / Departamento
+                        </Label>
+                        <Select
+                          id="edit-department"
+                          value={editDepartmentId}
+                          onChange={(e) => setEditDepartmentId(e.target.value)}
+                          disabled={isSavingEdit}
+                        >
+                          <option value="">Sem setor específico</option>
+                          {editDepartments.map((dept) => (
+                            <option key={dept.id} value={String(dept.id)}>
+                              {dept.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="edit-urgency">Urgência</Label>
+                      <Select
+                        id="edit-urgency"
+                        value={editUrgency}
+                        onChange={(e) => setEditUrgency(e.target.value as Urgency)}
+                        disabled={isSavingEdit}
+                      >
+                        <option value="NORMAL">Normal</option>
+                        <option value="URGENTE">Urgente</option>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="edit-estimated">
+                        Valor estimado (R$, opcional)
+                      </Label>
+                      <Input
+                        id="edit-estimated"
+                        type="text"
+                        inputMode="decimal"
+                        value={editEstimatedInput}
+                        onChange={(e) => setEditEstimatedInput(e.target.value)}
+                        placeholder="Ex.: 120,50"
+                        disabled={isSavingEdit}
+                      />
+                    </div>
+                  </div>
+
+                  {editUrgency === "URGENTE" && (
+                    <div>
+                      <Label htmlFor="edit-urgency-reason" required>
+                        Justificativa da urgência
+                      </Label>
+                      <Textarea
+                        id="edit-urgency-reason"
+                        value={editUrgencyReason}
+                        onChange={(e) => setEditUrgencyReason(e.target.value)}
+                        placeholder="Explique por que o item precisa ser comprado com urgência"
+                        rows={2}
+                        disabled={isSavingEdit}
+                      />
+                    </div>
+                  )}
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="edit-supplier">
+                        Fornecedor / Loja (opcional)
+                      </Label>
+                      <Input
+                        id="edit-supplier"
+                        type="text"
+                        value={editSupplier}
+                        onChange={(e) => setEditSupplier(e.target.value)}
+                        placeholder="Ex.: Papelaria Central"
+                        disabled={isSavingEdit}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="edit-url">
+                        Link de sugestão (opcional)
+                      </Label>
+                      <Input
+                        id="edit-url"
+                        type="url"
+                        value={editSuggestionUrl}
+                        onChange={(e) => setEditSuggestionUrl(e.target.value)}
+                        placeholder="https://..."
+                        disabled={isSavingEdit}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="edit-details">
+                      Detalhes / Especificação (opcional)
+                    </Label>
+                    <Textarea
+                      id="edit-details"
+                      value={editDetails}
+                      onChange={(e) => setEditDetails(e.target.value)}
+                      placeholder="Marca, cor, tamanho ou observação para a compra"
+                      rows={2}
+                      disabled={isSavingEdit}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap gap-2.5 pt-1">
+                    <Button
+                      type="submit"
+                      isLoading={isSavingEdit}
+                      loadingText="Salvando..."
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      <span>Salvar alterações</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setIsEditing(false);
+                        setActionError(null);
+                      }}
+                      disabled={isSavingEdit}
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <dl className="grid gap-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs font-medium text-slate-500">
+                      Item solicitado
+                    </dt>
+                    <dd className="mt-0.5 font-display text-base font-semibold text-[#0A1033]">
+                      {detail.item_name}
                     </dd>
                   </div>
-                )}
-              </dl>
+
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">
+                      Quantidade
+                    </dt>
+                    <dd className="mt-0.5 text-sm font-medium text-[#0A1033] tabular-nums">
+                      {formatQuantity(detail.quantity, detail.unit)}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">
+                      Categoria
+                    </dt>
+                    <dd className="mt-0.5 text-sm font-medium text-[#0A1033]">
+                      {detail.category.name}
+                    </dd>
+                  </div>
+
+                  {detail.department && (
+                    <div className="sm:col-span-2">
+                      <dt className="text-xs font-medium text-slate-500">
+                        Setor / Departamento
+                      </dt>
+                      <dd className="mt-0.5 text-sm font-medium text-[#0A1033]">
+                        {detail.department.name}
+                      </dd>
+                    </div>
+                  )}
+
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">
+                      Valor estimado
+                    </dt>
+                    <dd className="mt-0.5 text-sm font-semibold text-[#0A1033] tabular-nums">
+                      {formatCurrencyBRL(detail.estimated_total_brl)}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">
+                      Valor pago
+                    </dt>
+                    <dd className="mt-0.5 text-sm font-semibold text-emerald-700 tabular-nums">
+                      {formatCurrencyBRL(detail.paid_total_brl)}
+                    </dd>
+                  </div>
+
+                  {detail.supplier_name && (
+                    <div className="sm:col-span-2">
+                      <dt className="text-xs font-medium text-slate-500">
+                        Fornecedor / Loja
+                      </dt>
+                      <dd className="mt-0.5 text-sm font-medium text-[#0A1033]">
+                        {detail.supplier_name}
+                      </dd>
+                    </div>
+                  )}
+
+                  {detail.item_details && (
+                    <div className="sm:col-span-2">
+                      <dt className="text-xs font-medium text-slate-500">
+                        Detalhes / Especificação
+                      </dt>
+                      <dd className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-slate-700">
+                        {detail.item_details}
+                      </dd>
+                    </div>
+                  )}
+
+                  {detail.suggestion_url && isSafeHttpUrl(detail.suggestion_url) && (
+                    <div className="sm:col-span-2">
+                      <dt className="text-xs font-medium text-slate-500">
+                        Link de sugestão
+                      </dt>
+                      <dd className="mt-1">
+                        <a
+                          href={detail.suggestion_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#147E89] underline decoration-[#147E89]/40 underline-offset-2 transition-colors duration-150 hover:text-[#0F6B75]"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span className="break-all">
+                            Abrir link sugerido do produto
+                          </span>
+                        </a>
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              )}
 
               <div className="space-y-1 border-t border-slate-200/80 pt-3 text-xs text-slate-500 tabular-nums">
                 <p>
@@ -1783,26 +2239,89 @@ export function RequestDetailModal({
                 </p>
               ) : (
                 <ol className="relative space-y-4 border-l border-slate-200 pl-5">
-                  {detail.timeline_events.map((ev) => (
-                    <li key={ev.id} className="relative">
-                      <span
-                        className="absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full bg-[#147E89] ring-4 ring-white"
-                        aria-hidden="true"
-                      />
-                      <p className="text-xs font-medium text-slate-500 tabular-nums">
-                        {formatDateTimeBR(ev.created_at)}
-                      </p>
-                      <p className="mt-0.5 text-sm font-medium text-[#0A1033]">
-                        {ev.message}
-                      </p>
-                      {ev.actor_user && (
-                        <p className="text-xs text-slate-500">
-                          Por: {ev.actor_user.full_name}
-                        </p>
-                      )}
-                    </li>
-                  ))}
+                  {detail.timeline_events.map((ev) => {
+                    const isComment = ev.event_type === "COMMENT";
+                    const isUpdated = ev.event_type === "UPDATED";
+                    return (
+                      <li key={ev.id} className="relative">
+                        <span
+                          className={`absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-white ${
+                            isComment
+                              ? "bg-amber-500"
+                              : isUpdated
+                                ? "bg-slate-400"
+                                : "bg-[#147E89]"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-xs font-medium text-slate-500 tabular-nums">
+                            {formatDateTimeBR(ev.created_at)}
+                          </p>
+                          {isComment && (
+                            <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                              Recado
+                            </span>
+                          )}
+                          {isUpdated && (
+                            <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-inset ring-slate-500/20">
+                              Editado
+                            </span>
+                          )}
+                        </div>
+                        {isComment ? (
+                          <p className="mt-1 whitespace-pre-line rounded-lg border border-amber-200/80 bg-amber-50/45 px-3 py-2 text-sm text-[#0A1033]">
+                            {ev.message}
+                          </p>
+                        ) : (
+                          <p className="mt-0.5 text-sm font-medium text-[#0A1033]">
+                            {ev.message}
+                          </p>
+                        )}
+                        {ev.actor_user && (
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            Por: {ev.actor_user.full_name}
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ol>
+              )}
+
+              {canComment && (
+                <form
+                  onSubmit={(e) => void handleAddComment(e)}
+                  className="mt-4 space-y-2.5 rounded-xl border border-slate-200/85 bg-[#FAFAFA] p-3.5"
+                >
+                  <Label htmlFor="timeline-comment">
+                    Deixar um recado neste pedido
+                  </Label>
+                  <Textarea
+                    id="timeline-comment"
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                    placeholder="Ex.: Pode comprar de outra marca parecida se não achar essa"
+                    rows={2}
+                    disabled={isPostingComment}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-slate-500">
+                      Fica registrado apenas na linha do tempo (sem enviar e-mail).
+                    </span>
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      isLoading={isPostingComment}
+                      loadingText="Enviando..."
+                      disabled={commentText.trim().length < 2}
+                      className="min-h-8 px-3 py-1.5 text-xs"
+                    >
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Enviar recado</span>
+                    </Button>
+                  </div>
+                </form>
               )}
             </section>
 
@@ -1860,9 +2379,59 @@ export function RequestDetailModal({
               </section>
             )}
 
+            {/* Confirmação de exclusão permanente (Admin, CANCELADO/REJEITADO) */}
+            {canDelete && showDeleteConfirm && (
+              <section className="rounded-xl border border-red-200/90 bg-red-50/55 p-4 sm:p-5">
+                <h3 className="font-display text-base font-semibold text-red-950">
+                  Excluir Pedido #{detail.id} permanentemente?
+                </h3>
+                <p className="mt-1 text-sm text-red-900/90">
+                  Esta ação remove o pedido, seu histórico e eventuais anexos de
+                  orçamento sem possibilidade de desfazer. Apenas pedidos
+                  cancelados ou rejeitados podem ser excluídos.
+                </p>
+
+                <div className="mt-4 flex flex-wrap gap-2.5">
+                  <Button
+                    type="button"
+                    variant="danger"
+                    onClick={() => void handleDeleteRequest()}
+                    isLoading={isDeleting}
+                    loadingText="Excluindo..."
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    <span>Confirmar exclusão</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setShowDeleteConfirm(false);
+                      setActionError(null);
+                    }}
+                    disabled={isDeleting}
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+              </section>
+            )}
+
             {/* Rodapé de ações secundárias */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200/80 pt-5">
               <div className="flex flex-wrap items-center gap-2.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    printPurchaseRequest(detail, settings?.organization_name)
+                  }
+                  className="text-sm"
+                >
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  <span>Imprimir / PDF</span>
+                </Button>
+
                 {onCopyRequest && (
                   <Button
                     type="button"
@@ -1886,20 +2455,37 @@ export function RequestDetailModal({
                 </a>
               </div>
 
-              {canCancel && !showCancelForm && (
-                <Button
-                  type="button"
-                  variant="danger"
-                  onClick={() => {
-                    setShowCancelForm(true);
-                    setActionError(null);
-                  }}
-                  className="text-sm"
-                >
-                  <XCircle className="h-4 w-4" aria-hidden="true" />
-                  <span>Cancelar pedido</span>
-                </Button>
-              )}
+              <div className="flex flex-wrap items-center gap-2.5">
+                {canCancel && !showCancelForm && (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    onClick={() => {
+                      setShowCancelForm(true);
+                      setActionError(null);
+                    }}
+                    className="text-sm"
+                  >
+                    <XCircle className="h-4 w-4" aria-hidden="true" />
+                    <span>Cancelar pedido</span>
+                  </Button>
+                )}
+
+                {canDelete && !showDeleteConfirm && (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    onClick={() => {
+                      setShowDeleteConfirm(true);
+                      setActionError(null);
+                    }}
+                    className="text-sm"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    <span>Excluir pedido</span>
+                  </Button>
+                )}
+              </div>
             </div>
           </>
         )}

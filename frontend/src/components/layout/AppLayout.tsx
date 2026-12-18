@@ -62,6 +62,7 @@ export function AppLayout() {
   const shouldReduceMotion = useReducedMotion();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [pendingReceiptCount, setPendingReceiptCount] = useState<number>(0);
   const [toApproveCount, setToApproveCount] = useState<number>(0);
   const [toBuyCount, setToBuyCount] = useState<number>(0);
   const [stockAlertCount, setStockAlertCount] = useState<number>(0);
@@ -96,14 +97,28 @@ export function AppLayout() {
   }, [mobileMenuOpen]);
 
   useEffect(() => {
-    if (!user || (!canApprove && !canBuy && !enableStock)) {
+    if (!user) {
       return;
     }
 
     let cancelled = false;
 
     async function loadQueueCounts() {
-      const tasks: Promise<void>[] = [];
+      const tasks: Promise<void>[] = [
+        api
+          .listRequests({
+            scope: "mine",
+            status: "ENTREGUE_AGUARDANDO_CONFIRMACAO",
+            page: 1,
+            page_size: 1,
+          })
+          .then((resp) => {
+            if (!cancelled) setPendingReceiptCount(resp.total_count);
+          })
+          .catch(() => {
+            // Silencioso para nunca quebrar a navegacao
+          }),
+      ];
 
       if (canApprove) {
         tasks.push(
@@ -186,7 +201,7 @@ export function AppLayout() {
       label: "Meus Pedidos",
       icon: ClipboardList,
       visible: true,
-      badgeCount: 0,
+      badgeCount: pendingReceiptCount,
       badgeTone: "amber" as const,
     },
     {
