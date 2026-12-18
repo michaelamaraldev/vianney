@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 from typing import Protocol
 import uuid
@@ -7,6 +8,8 @@ from fastapi import HTTPException, UploadFile, status
 import httpx
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".webp"}
 MAGIC_SIGNATURES: dict[str, tuple[bytes, ...]] = {
@@ -36,6 +39,7 @@ class StoredFileInfo:
 class StorageBackend(Protocol):
     async def save_upload(self, file: UploadFile, subfolder: str = "quotes") -> StoredFileInfo: ...
     async def read_file(self, storage_key: str) -> bytes: ...
+    async def delete_file(self, storage_key: str) -> bool: ...
     def resolve_local_path(self, storage_key: str) -> Path: ...
 
 
@@ -107,6 +111,20 @@ class LocalStorageBackend:
 
     async def read_file(self, storage_key: str) -> bytes:
         return self.resolve_local_path(storage_key).read_bytes()
+
+    async def delete_file(self, storage_key: str) -> bool:
+        normalized_key = storage_key.strip().lstrip("/")
+        if not normalized_key or ".." in Path(normalized_key).parts:
+            return False
+        candidate = (self.base_dir / normalized_key).resolve()
+        if not str(candidate).startswith(str(self.base_dir)) or not candidate.is_file():
+            return False
+        try:
+            candidate.unlink(missing_ok=True)
+            return True
+        except OSError as exc:
+            logger.warning("Falha ao remover anexo local '%s': %s", normalized_key, exc)
+            return False
 
 
 class SupabaseStorageBackend:
@@ -223,6 +241,31 @@ class SupabaseStorageBackend:
             )
 
         return response.content
+
+    async def delete_file(self, storage_key: str) -> bool:
+        normalized_key = storage_key.strip().lstrip("/")
+        if not normalized_key or ".." in Path(normalized_key).parts:
+            return False
+
+        delete_url = f"{self.supabase_url}/storage/v1/object/{self.bucket}/{normalized_key}"
+        headers = self._auth_headers()
+        try:
+            async with self._client() as client:
+                response = await client.delete(delete_url, headers=headers)
+        except httpx.HTTPError as exc:
+            logger.warning("Falha de rede ao remover anexo '%s' no Supabase: %s", normalized_key, exc)
+            return False
+
+        if response.status_code in (status.HTTP_400_BAD_REQUEST, status.HTTP_404_NOT_FOUND):
+            return False
+        if response.status_code >= 400:
+            logger.warning(
+                "Supabase Storage retornou HTTP %s ao remover '%s'.",
+                response.status_code,
+                normalized_key,
+            )
+            return False
+        return True
 
     def resolve_local_path(self, storage_key: str) -> Path:
         raise NotImplementedError("Arquivos no Supabase devem ser lidos via read_file().")

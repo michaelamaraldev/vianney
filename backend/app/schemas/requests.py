@@ -255,3 +255,66 @@ class CancelRequestPayload(BaseModel):
         if len(cleaned) < 3:
             raise ValueError("Informe o motivo do cancelamento com pelo menos 3 caracteres.")
         return cleaned
+
+
+class PurchaseRequestUpdate(BaseModel):
+    category_id: int
+    department_id: int | None = None
+    item_name: str = Field(..., min_length=2, max_length=200)
+    item_details: str | None = Field(default=None, max_length=4000)
+    quantity: Decimal = Field(..., gt=0)
+    unit: UnitEnum = UnitEnum.UN
+    suggestion_url: str | None = Field(default=None, max_length=1000)
+    urgency: UrgencyEnum = UrgencyEnum.NORMAL
+    urgency_reason: str | None = Field(default=None, max_length=500)
+    estimated_total_brl: Decimal | None = Field(default=None, ge=0)
+    supplier_name: str | None = Field(default=None, max_length=200)
+
+    @field_validator("item_name")
+    @classmethod
+    def clean_item_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Informe o nome do item com pelo menos 2 caracteres.")
+        return cleaned
+
+    @field_validator("item_details", "urgency_reason", "supplier_name")
+    @classmethod
+    def clean_optional_fields(cls, value: str | None) -> str | None:
+        return _strip_optional_str(value)
+
+    @field_validator("suggestion_url")
+    @classmethod
+    def clean_suggestion_url(cls, value: str | None) -> str | None:
+        return validate_safe_http_url(value)
+
+    @model_validator(mode="after")
+    def validate_urgency_reason(self) -> "PurchaseRequestUpdate":
+        if self.urgency == UrgencyEnum.URGENTE:
+            if not self.urgency_reason or len(self.urgency_reason.strip()) < 10:
+                raise ValueError(
+                    "Para pedidos urgentes, informe a justificativa com pelo menos 10 caracteres."
+                )
+        return self
+
+
+class RequestCommentPayload(BaseModel):
+    comment: str = Field(..., min_length=2, max_length=1000)
+
+    @field_validator("comment")
+    @classmethod
+    def clean_comment(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Escreva um recado com pelo menos 2 caracteres.")
+        return cleaned
+
+
+class DeleteRequestResponse(BaseModel):
+    deleted_id: int
+    deleted_files: int = 0
+
+
+class CleanupInactiveRequestsResponse(BaseModel):
+    deleted_count: int
+    deleted_files: int = 0
