@@ -74,6 +74,7 @@ export function MyRequestsPage() {
     navState?.createdRequest ?? null,
   );
   const [statusFilter, setStatusFilter] = useState<RequestStatus | "">("");
+  const [hideInactive, setHideInactive] = useState(true);
   const [searchInput, setSearchInput] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -115,6 +116,7 @@ export function MyRequestsPage() {
         api.listRequests({
           scope: "mine",
           status: statusFilter,
+          exclude_inactive: !statusFilter && hideInactive,
           q: appliedQuery,
           page,
           page_size: PAGE_SIZE,
@@ -137,7 +139,7 @@ export function MyRequestsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [statusFilter, appliedQuery, page]);
+  }, [statusFilter, hideInactive, appliedQuery, page]);
 
   useEffect(() => {
     void loadData();
@@ -153,6 +155,7 @@ export function MyRequestsPage() {
     setSearchInput("");
     setAppliedQuery("");
     setStatusFilter("");
+    setHideInactive(true);
     setPage(1);
   }
 
@@ -427,6 +430,27 @@ export function MyRequestsPage() {
               >
                 Limpar
               </Button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 md:col-span-12">
+            <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm font-medium text-slate-700 select-none">
+              <input
+                type="checkbox"
+                checked={hideInactive}
+                disabled={Boolean(statusFilter)}
+                onChange={(e) => {
+                  setHideInactive(e.target.checked);
+                  setPage(1);
+                }}
+                className="h-4 w-4 rounded border-slate-300 text-[#147E89] focus:ring-[#147E89] disabled:opacity-50"
+              />
+              <span>Ocultar cancelados e rejeitados</span>
+            </label>
+            {statusFilter && (
+              <span className="text-xs text-slate-500">
+                Mostrando apenas: {STATUS_LABELS[statusFilter]}
+              </span>
             )}
           </div>
         </form>

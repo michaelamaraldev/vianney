@@ -14,10 +14,13 @@ import type {
   CatalogItemDetail,
   CatalogItemUpdatePayload,
   Category,
+  CleanupInactiveRequestsResponse,
+  DeleteRequestResponse,
   Department,
   PurchaseRequestCreate,
   PurchaseRequestDetail,
   PurchaseRequestListResponse,
+  PurchaseRequestUpdate,
   RequestQuote,
   RequestScope,
   RequestStatus,
@@ -50,6 +53,7 @@ export class ApiError extends Error {
 export interface ListRequestsParams {
   scope?: RequestScope;
   status?: RequestStatus | "";
+  exclude_inactive?: boolean;
   category_id?: number | string | "";
   department_id?: number | string | "";
   urgency?: Urgency | "";
@@ -111,6 +115,7 @@ function buildRequestFilterParams(
   const searchParams = new URLSearchParams();
   if (params.scope) searchParams.set("scope", params.scope);
   if (params.status) searchParams.set("status", params.status);
+  if (params.exclude_inactive) searchParams.set("exclude_inactive", "true");
   if (params.category_id !== undefined && params.category_id !== "") {
     searchParams.set("category_id", String(params.category_id));
   }
@@ -238,6 +243,28 @@ export const api = {
 
   getRequest: (id: number) =>
     request<PurchaseRequestDetail>(`/api/requests/${id}`),
+
+  updateRequest: (id: number, payload: PurchaseRequestUpdate) =>
+    request<PurchaseRequestDetail>(`/api/requests/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  addRequestComment: (id: number, comment: string) =>
+    request<PurchaseRequestDetail>(`/api/requests/${id}/comments`, {
+      method: "POST",
+      body: JSON.stringify({ comment }),
+    }),
+
+  deleteRequest: (id: number) =>
+    request<DeleteRequestResponse>(`/api/requests/${id}`, {
+      method: "DELETE",
+    }),
+
+  cleanupInactiveRequests: () =>
+    request<CleanupInactiveRequestsResponse>("/api/requests/cleanup-inactive", {
+      method: "POST",
+    }),
 
   uploadRequestQuote: (id: number, formData: FormData) =>
     request<RequestQuote>(`/api/requests/${id}/quotes`, {

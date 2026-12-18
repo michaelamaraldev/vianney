@@ -25,13 +25,17 @@ from app.models.enums import QuoteTypeEnum, RequestStatusEnum, UrgencyEnum
 from app.schemas.requests import (
     ApproveRequestPayload,
     CancelRequestPayload,
+    CleanupInactiveRequestsResponse,
     ConfirmReceiptPayload,
+    DeleteRequestResponse,
     DeliverRequestPayload,
     PurchaseCompletePayload,
     PurchaseRequestCreate,
     PurchaseRequestDetailRead,
     PurchaseRequestListResponse,
+    PurchaseRequestUpdate,
     RejectRequestPayload,
+    RequestCommentPayload,
     RequestQuoteRead,
 )
 from app.services.notifications import (
@@ -41,17 +45,21 @@ from app.services.notifications import (
     schedule_notify_request_rejected,
 )
 from app.services.request_workflow import (
+    add_comment_to_request,
     add_quote_to_request,
     approve_purchase_request,
     cancel_purchase_request,
+    cleanup_inactive_purchase_requests,
     confirm_request_receipt,
     create_purchase_request,
+    delete_inactive_purchase_request,
     export_requests_csv,
     get_purchase_request_detail,
     list_purchase_requests,
     mark_request_delivered,
     mark_request_purchased,
     reject_purchase_request,
+    update_purchase_request,
 )
 from app.services.storage import get_storage_backend
 
@@ -64,6 +72,7 @@ RequestScope = Literal["mine", "to_approve", "to_buy", "all"]
 def export_purchase_requests_csv(
     scope: RequestScope = "all",
     status_filter: RequestStatusEnum | None = Query(default=None, alias="status"),
+    exclude_inactive: bool = False,
     category_id: int | None = None,
     department_id: int | None = None,
     urgency: UrgencyEnum | None = None,
@@ -78,6 +87,7 @@ def export_purchase_requests_csv(
         current_user,
         scope=scope,
         status_filter=status_filter,
+        exclude_inactive=exclude_inactive,
         category_id=category_id,
         department_id=department_id,
         urgency=urgency,
@@ -92,10 +102,29 @@ def export_purchase_requests_csv(
     )
 
 
+@router.post("/cleanup-inactive", response_model=CleanupInactiveRequestsResponse)
+async def cleanup_inactive_requests(
+    current_user: User = Depends(require_active_ready_user),
+    db: Session = Depends(get_db),
+) -> CleanupInactiveRequestsResponse:
+    deleted_count, storage_keys = cleanup_inactive_purchase_requests(db, current_user)
+    deleted_files = 0
+    if storage_keys:
+        storage = get_storage_backend()
+        for key in storage_keys:
+            if await storage.delete_file(key):
+                deleted_files += 1
+    return CleanupInactiveRequestsResponse(
+        deleted_count=deleted_count,
+        deleted_files=deleted_files,
+    )
+
+
 @router.get("", response_model=PurchaseRequestListResponse)
 def list_requests(
     scope: RequestScope = "mine",
     status_filter: RequestStatusEnum | None = Query(default=None, alias="status"),
+    exclude_inactive: bool = False,
     category_id: int | None = None,
     department_id: int | None = None,
     urgency: UrgencyEnum | None = None,
@@ -112,6 +141,7 @@ def list_requests(
         current_user,
         scope=scope,
         status_filter=status_filter,
+        exclude_inactive=exclude_inactive,
         category_id=category_id,
         department_id=department_id,
         urgency=urgency,
@@ -142,6 +172,46 @@ def get_request_detail(
     db: Session = Depends(get_db),
 ) -> PurchaseRequest:
     return get_purchase_request_detail(db, current_user, request_id)
+
+
+@router.patch("/{request_id}", response_model=PurchaseRequestDetailRead)
+def update_request(
+    request_id: int,
+    payload: PurchaseRequestUpdate,
+    current_user: User = Depends(require_active_ready_user),
+    db: Session = Depends(get_db),
+) -> PurchaseRequest:
+    return update_purchase_request(db, current_user, request_id, payload)
+
+
+@router.delete("/{request_id}", response_model=DeleteRequestResponse)
+async def delete_request(
+    request_id: int,
+    current_user: User = Depends(require_active_ready_user),
+    db: Session = Depends(get_db),
+) -> DeleteRequestResponse:
+    deleted_id, storage_keys = delete_inactive_purchase_request(db, current_user, request_id)
+    deleted_files = 0
+    if storage_keys:
+        storage = get_storage_backend()
+        for key in storage_keys:
+            if await storage.delete_file(key):
+                deleted_files += 1
+    return DeleteRequestResponse(deleted_id=deleted_id, deleted_files=deleted_files)
+
+
+@router.post(
+    "/{request_id}/comments",
+    response_model=PurchaseRequestDetailRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_request_comment(
+    request_id: int,
+    payload: RequestCommentPayload,
+    current_user: User = Depends(require_active_ready_user),
+    db: Session = Depends(get_db),
+) -> PurchaseRequest:
+    return add_comment_to_request(db, current_user, request_id, payload)
 
 
 @router.post(

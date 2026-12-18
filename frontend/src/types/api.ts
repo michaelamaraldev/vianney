@@ -37,6 +37,8 @@ export type ApprovalDecision = "APPROVED" | "REJECTED";
 
 export type TimelineEventType =
   | "CREATED"
+  | "UPDATED"
+  | "COMMENT"
   | "QUOTE_ADDED"
   | "APPROVED"
   | "REJECTED"
@@ -172,6 +174,30 @@ export interface PurchaseRequestCreate {
   urgency_reason?: string | null;
   estimated_total_brl?: number | string | null;
   supplier_name?: string | null;
+}
+
+export interface PurchaseRequestUpdate {
+  category_id: number;
+  department_id?: number | null;
+  item_name: string;
+  item_details?: string | null;
+  quantity: number | string;
+  unit: Unit;
+  suggestion_url?: string | null;
+  urgency: Urgency;
+  urgency_reason?: string | null;
+  estimated_total_brl?: number | string | null;
+  supplier_name?: string | null;
+}
+
+export interface DeleteRequestResponse {
+  deleted_id: number;
+  deleted_files: number;
+}
+
+export interface CleanupInactiveRequestsResponse {
+  deleted_count: number;
+  deleted_files: number;
 }
 
 export interface PurchaseRequestSummary {
