@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -43,7 +44,26 @@ class Settings(BaseSettings):
 
     SEED_ADMIN_USERNAME: str = "admin"
     SEED_ADMIN_PASSWORD: str = "admin123"
-    SEED_ORG_NAME: str = "Associação de Assistência Social"
+    SEED_ORG_NAME: str = "Associação de Assistência Social São João Vianney"
+
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_USE_TLS: bool = True
+    EMAIL_FROM: str = ""
+    BREVO_API_KEY: str = ""
+    RESEND_API_KEY: str = ""
+    APP_PUBLIC_URL: str = ""
+
+    def get_email_provider(self) -> Literal["brevo", "resend", "smtp", "none"]:
+        if self.RESEND_API_KEY.strip():
+            return "resend"
+        if self.BREVO_API_KEY.strip():
+            return "brevo"
+        if self.SMTP_HOST.strip():
+            return "smtp"
+        return "none"
 
     def is_default_secret_key(self) -> bool:
         return self.SECRET_KEY == DEFAULT_SECRET_KEY

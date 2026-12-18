@@ -6,6 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_db, require_roles
+from app.core.config import settings
 from app.core.security import hash_password
 from app.models.entities import Category, Department, User, UserRole
 from app.models.enums import RoleEnum
@@ -274,7 +275,7 @@ def reset_admin_user_password(
 
 @router.get("/categories", response_model=list[CategoryRead])
 def list_admin_categories(
-    _admin_user: User = Depends(require_roles(RoleEnum.ADMIN)),
+    _admin_user: User = Depends(require_roles(RoleEnum.COMPRADOR)),
     db: Session = Depends(get_db),
 ) -> list[Category]:
     return (
@@ -287,7 +288,7 @@ def list_admin_categories(
 @router.post("/categories", response_model=CategoryRead, status_code=status.HTTP_201_CREATED)
 def create_admin_category(
     payload: AdminCategoryCreate,
-    _admin_user: User = Depends(require_roles(RoleEnum.ADMIN)),
+    _admin_user: User = Depends(require_roles(RoleEnum.COMPRADOR)),
     db: Session = Depends(get_db),
 ) -> Category:
     existing = (
@@ -317,7 +318,7 @@ def create_admin_category(
 def update_admin_category(
     category_id: int,
     payload: AdminCategoryUpdate,
-    _admin_user: User = Depends(require_roles(RoleEnum.ADMIN)),
+    _admin_user: User = Depends(require_roles(RoleEnum.COMPRADOR)),
     db: Session = Depends(get_db),
 ) -> Category:
     category = db.get(Category, category_id)
@@ -453,12 +454,20 @@ def update_admin_department(
 # --- Configurações do Sistema ---
 
 
+def _build_admin_settings_response(db: Session) -> dict[str, Any]:
+    data = get_all_system_settings(db)
+    provider = settings.get_email_provider()
+    data["email_provider"] = provider
+    data["email_provider_configured"] = provider != "none"
+    return data
+
+
 @router.get("/settings")
 def read_admin_settings(
     _admin_user: User = Depends(require_roles(RoleEnum.ADMIN)),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return get_all_system_settings(db)
+    return _build_admin_settings_response(db)
 
 
 @router.put("/settings")
@@ -471,6 +480,8 @@ def update_admin_settings(
     upsert_system_setting(db, "require_quote_on_create", payload.require_quote_on_create.value)
     upsert_system_setting(db, "approval_flow_mode", payload.approval_flow_mode.value)
     upsert_system_setting(db, "enable_departments", payload.enable_departments)
+    upsert_system_setting(db, "enable_stock", payload.enable_stock)
+    upsert_system_setting(db, "enable_email_notifications", payload.enable_email_notifications)
     upsert_system_setting(db, "auto_approve_limit_brl", float(payload.auto_approve_limit_brl))
     db.commit()
-    return get_all_system_settings(db)
+    return _build_admin_settings_response(db)

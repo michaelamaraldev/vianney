@@ -1,8 +1,9 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -141,8 +142,16 @@ class PurchaseRequest(Base):
         ForeignKey("departments.id", ondelete="SET NULL"),
         nullable=True,
     )
-    # Gancho Fase 2: vinculacao opcional a catalogo padronizado de estoque
-    catalog_item_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    catalog_item_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey(
+            "catalog_items.id",
+            name="fk_purchase_requests_catalog_item_id",
+            ondelete="SET NULL",
+        ),
+        index=True,
+        nullable=True,
+    )
 
     item_name: Mapped[str] = mapped_column(String(200), nullable=False)
     item_details: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -189,6 +198,7 @@ class PurchaseRequest(Base):
     requester: Mapped["User"] = relationship("User", foreign_keys=[requester_id])
     category: Mapped["Category"] = relationship("Category")
     department: Mapped["Department | None"] = relationship("Department")
+    catalog_item: Mapped["CatalogItem | None"] = relationship("CatalogItem")
     quotes: Mapped[list["RequestQuote"]] = relationship(
         "RequestQuote",
         back_populates="request",
@@ -294,3 +304,118 @@ class SystemSetting(Base):
         onupdate=utcnow,
         nullable=False,
     )
+
+
+class CatalogItem(Base):
+    __tablename__ = "catalog_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
+    category_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("categories.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=False,
+    )
+    default_unit: Mapped[str] = mapped_column(String(20), default="un", nullable=False)
+    tracks_expiry: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    min_stock_quantity: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        onupdate=utcnow,
+        nullable=False,
+    )
+
+    category: Mapped["Category"] = relationship("Category")
+    lots: Mapped[list["StockLot"]] = relationship(
+        "StockLot",
+        back_populates="catalog_item",
+        cascade="all, delete-orphan",
+    )
+    movements: Mapped[list["StockMovement"]] = relationship(
+        "StockMovement",
+        back_populates="catalog_item",
+        cascade="all, delete-orphan",
+    )
+
+
+class StockLot(Base):
+    __tablename__ = "stock_lots"
+    __table_args__ = (
+        Index("ix_stock_lots_fefo", "catalog_item_id", "expiry_date", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    catalog_item_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("catalog_items.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=False,
+    )
+    initial_quantity: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    current_quantity: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    request_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("purchase_requests.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_by_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    catalog_item: Mapped["CatalogItem"] = relationship("CatalogItem", back_populates="lots")
+    request: Mapped["PurchaseRequest | None"] = relationship("PurchaseRequest")
+    created_by: Mapped["User"] = relationship("User", foreign_keys=[created_by_id])
+
+
+class StockMovement(Base):
+    __tablename__ = "stock_movements"
+    __table_args__ = (
+        Index("ix_stock_movements_item_created", "catalog_item_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    catalog_item_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("catalog_items.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=False,
+    )
+    lot_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("stock_lots.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    movement_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    request_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("purchase_requests.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    actor_user_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    catalog_item: Mapped["CatalogItem"] = relationship("CatalogItem", back_populates="movements")
+    lot: Mapped["StockLot | None"] = relationship("StockLot")
+    request: Mapped["PurchaseRequest | None"] = relationship("PurchaseRequest")
+    actor: Mapped["User"] = relationship("User", foreign_keys=[actor_user_id])

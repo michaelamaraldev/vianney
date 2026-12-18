@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -11,9 +12,11 @@ import {
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { api, ApiError } from "../lib/api";
+import { formatQuantity } from "../lib/formatters";
 import { compressImageIfNeeded } from "../lib/imageCompression";
 import {
   UNIT_LABELS,
+  type CatalogItem,
   type Category,
   type Department,
   type PurchaseRequestSummary,
@@ -27,6 +30,7 @@ import {
   Card,
   Input,
   Label,
+  PageTransition,
   Select,
   Textarea,
 } from "../components/ui/primitives";
@@ -37,6 +41,7 @@ const UNIT_OPTIONS: Unit[] = ["un", "pct", "cx", "kg", "L", "resma"];
 
 export interface NewRequestLocationState {
   copyFrom?: PurchaseRequestSummary;
+  restockFrom?: CatalogItem;
 }
 
 function parseBrazilianNumber(raw: string): number | null {
@@ -83,7 +88,7 @@ function quoteRequirementHint(mode: RequireQuoteMode | undefined): string {
     case "VALUE_AND_FILE":
       return "A associação exige informar o valor total estimado e anexar foto/PDF do orçamento.";
     default:
-      return "Opcional: se você já souber o preço ou tiver uma foto/PDF de orçamento, pode informar abaixo.";
+      return "Opcional — o setor de compras faz os orçamentos oficiais, mas você pode sugerir um valor ou anexar foto/PDF se tiver.";
   }
 }
 
@@ -93,8 +98,10 @@ export function NewRequestPage() {
   const location = useLocation();
   const state = (location.state as NewRequestLocationState | null) ?? null;
   const copyFrom = state?.copyFrom;
+  const restockFrom = state?.restockFrom;
 
   const enableDepartments = Boolean(settings?.enable_departments);
+  const enableStock = Boolean(settings?.enable_stock);
   const quoteMode: RequireQuoteMode = settings?.require_quote_on_create ?? "NONE";
   const isValueRequired =
     quoteMode === "VALUE_ONLY" || quoteMode === "VALUE_AND_FILE";
@@ -102,11 +109,19 @@ export function NewRequestPage() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [stockItems, setStockItems] = useState<CatalogItem[]>([]);
   const [isLoadingOptions, setIsLoadingOptions] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [categoryId, setCategoryId] = useState<string>(
-    copyFrom ? String(copyFrom.category.id) : "",
+    restockFrom
+      ? String(restockFrom.category_id)
+      : copyFrom
+        ? String(copyFrom.category.id)
+        : "",
+  );
+  const [catalogItemId, setCatalogItemId] = useState<string>(
+    restockFrom ? String(restockFrom.id) : "",
   );
   const [departmentId, setDepartmentId] = useState<string>(
     copyFrom?.department
@@ -115,11 +130,15 @@ export function NewRequestPage() {
         ? String(user.department.id)
         : "",
   );
-  const [itemName, setItemName] = useState<string>(copyFrom?.item_name ?? "");
+  const [itemName, setItemName] = useState<string>(
+    restockFrom?.name ?? copyFrom?.item_name ?? "",
+  );
   const [quantity, setQuantity] = useState<string>(
     copyFrom ? formatQuantityForInput(copyFrom.quantity) : "1",
   );
-  const [unit, setUnit] = useState<Unit>(copyFrom?.unit ?? "un");
+  const [unit, setUnit] = useState<Unit>(
+    restockFrom?.default_unit ?? copyFrom?.unit ?? "un",
+  );
   const [itemDetails, setItemDetails] = useState<string>(
     copyFrom?.item_details ?? "",
   );
@@ -157,18 +176,21 @@ export function NewRequestPage() {
       setIsLoadingOptions(true);
       setLoadError(null);
       try {
-        const [cats, depts] = await Promise.all([
+        const [cats, depts, catalog] = await Promise.all([
           api.listCategories(),
           enableDepartments ? api.listDepartments() : Promise.resolve([]),
+          enableStock ? api.listStockItems().catch(() => []) : Promise.resolve([]),
         ]);
         if (!active) return;
 
         const activeCats = cats.filter((c) => c.is_active);
         const activeDepts = depts.filter((d) => d.is_active);
+        const activeCatalog = catalog.filter((item) => item.is_active);
         setCategories(activeCats);
         setDepartments(activeDepts);
+        setStockItems(activeCatalog);
 
-        if (!copyFrom && activeCats.length > 0) {
+        if (!copyFrom && !restockFrom && activeCats.length > 0) {
           setCategoryId((prev) => prev || String(activeCats[0].id));
         }
       } catch (err) {
@@ -188,7 +210,7 @@ export function NewRequestPage() {
     return () => {
       active = false;
     };
-  }, [enableDepartments, copyFrom]);
+  }, [enableDepartments, enableStock, copyFrom, restockFrom]);
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0];
@@ -316,6 +338,7 @@ export function NewRequestPage() {
         category_id: parsedCategoryId,
         department_id:
           enableDepartments && departmentId ? Number(departmentId) : null,
+        catalog_item_id: enableStock && catalogItemId ? Number(catalogItemId) : null,
         item_name: trimmedItem,
         item_details: itemDetails.trim() || null,
         quantity: parsedQuantity,
@@ -352,6 +375,10 @@ export function NewRequestPage() {
       }
 
       if (mode === "finish") {
+        toast.success(`Pedido #${created.id} (${created.item_name}) enviado com sucesso!`);
+        if (uploadWarning) {
+          toast.error(uploadWarning);
+        }
         navigate("/meus-pedidos", {
           state: {
             createdRequest: {
@@ -366,6 +393,7 @@ export function NewRequestPage() {
       }
 
       // Modo "Enviar e pedir outro item": limpa dados do item e mantem categoria/departamento
+      setCatalogItemId("");
       setItemName("");
       setQuantity("1");
       setItemDetails("");
@@ -380,13 +408,20 @@ export function NewRequestPage() {
         itemName: created.item_name,
         warning: uploadWarning,
       });
+      toast.success(
+        `Pedido #${created.id} (${created.item_name}) enviado! Pode preencher o próximo item.`,
+      );
+      if (uploadWarning) {
+        toast.error(uploadWarning);
+      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      setFormError(
+      const errMsg =
         err instanceof ApiError
           ? err.message
-          : "Não foi possível enviar o pedido. Tente novamente.",
-      );
+          : "Não foi possível enviar o pedido. Tente novamente.";
+      setFormError(errMsg);
+      toast.error(errMsg);
     } finally {
       setSubmittingMode(null);
     }
@@ -399,18 +434,52 @@ export function NewRequestPage() {
 
   const urgencyReasonLength = urgencyReason.trim().length;
 
+  const filteredStockItems = categoryId
+    ? stockItems.filter((item) => String(item.category_id) === categoryId)
+    : stockItems;
+
+  const selectedCatalogItem =
+    stockItems.find((item) => String(item.id) === catalogItemId) ??
+    (restockFrom && String(restockFrom.id) === catalogItemId ? restockFrom : null);
+
+  const selectedCatalogUsableQty = selectedCatalogItem
+    ? Number(selectedCatalogItem.usable_quantity)
+    : 0;
+
+  function handleCategoryChange(nextCategoryId: string) {
+    setCategoryId(nextCategoryId);
+    if (catalogItemId) {
+      const current = stockItems.find((item) => String(item.id) === catalogItemId);
+      if (current && nextCategoryId && String(current.category_id) !== nextCategoryId) {
+        setCatalogItemId("");
+      }
+    }
+  }
+
+  function handleSelectCatalogItem(nextId: string) {
+    setCatalogItemId(nextId);
+    if (!nextId) return;
+    const chosen = stockItems.find((item) => String(item.id) === nextId);
+    if (!chosen) return;
+    setItemName(chosen.name);
+    setUnit(chosen.default_unit);
+    if (!categoryId) {
+      setCategoryId(String(chosen.category_id));
+    }
+  }
+
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <PageTransition className="mx-auto max-w-3xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <Link
             to="/meus-pedidos"
-            className="mb-2 inline-flex items-center gap-1.5 text-base font-semibold text-teal-800 hover:text-teal-950"
+            className="mb-2 inline-flex items-center gap-1.5 text-base font-semibold text-[#147E89] transition-colors duration-150 hover:text-[#0F6872]"
           >
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             <span>Voltar para Meus Pedidos</span>
           </Link>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl font-bold text-[#0A1033]">
             Fazer Novo Pedido de Compra
           </h1>
           <p className="mt-1 text-base text-slate-600">
@@ -419,6 +488,26 @@ export function NewRequestPage() {
           </p>
         </div>
       </div>
+
+      {restockFrom && (
+        <AlertBox tone="info" title={`Pedido de reposição: ${restockFrom.name}`}>
+          Preenchemos automaticamente a categoria, o nome e a unidade deste item do
+          estoque (saldo atual utilizável:{" "}
+          <strong>
+            {formatQuantity(restockFrom.usable_quantity, restockFrom.default_unit)}
+          </strong>
+          {restockFrom.min_stock_quantity !== null && (
+            <>
+              {" "}
+              / mínimo:{" "}
+              <strong>
+                {formatQuantity(restockFrom.min_stock_quantity, restockFrom.default_unit)}
+              </strong>
+            </>
+          )}
+          ). Informe a quantidade desejada e clique em <strong>Enviar Pedido</strong>.
+        </AlertBox>
+      )}
 
       {copyFrom && (
         <AlertBox tone="info" title={`Copiando dados do Pedido #${copyFrom.id}`}>
@@ -476,7 +565,7 @@ export function NewRequestPage() {
             <Select
               id="category-id"
               value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
+              onChange={(e) => handleCategoryChange(e.target.value)}
               disabled={isLoadingOptions || submittingMode !== null}
               required
             >
@@ -492,6 +581,47 @@ export function NewRequestPage() {
               ))}
             </Select>
           </div>
+
+          {/* 1b. Seletor opcional de item cadastrado no estoque */}
+          {enableStock && stockItems.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-[#147E89]/25 bg-[#EBF7F8]/40 p-4">
+              <Label htmlFor="catalog-item-id">
+                Escolher item já cadastrado no estoque (opcional)
+              </Label>
+              <Select
+                id="catalog-item-id"
+                value={catalogItemId}
+                onChange={(e) => handleSelectCatalogItem(e.target.value)}
+                disabled={isLoadingOptions || submittingMode !== null}
+              >
+                <option value="">
+                  Item novo / digitar manualmente abaixo
+                </option>
+                {filteredStockItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} (Em estoque:{" "}
+                    {formatQuantity(item.usable_quantity, item.default_unit)})
+                  </option>
+                ))}
+              </Select>
+              {selectedCatalogItem && selectedCatalogUsableQty > 0 && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-200/90 bg-amber-50/70 px-3.5 py-2.5 text-sm font-semibold text-amber-950">
+                  <AlertTriangle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+                    aria-hidden="true"
+                  />
+                  <span className="tabular-nums">
+                    Aviso: existem{" "}
+                    {formatQuantity(
+                      selectedCatalogItem.usable_quantity,
+                      selectedCatalogItem.default_unit,
+                    )}{" "}
+                    em estoque atual.
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 2. Departamento (se ativo) */}
           {enableDepartments && (
@@ -599,12 +729,12 @@ export function NewRequestPage() {
           </div>
 
           {/* 7. Bloco Orcamento */}
-          <div className="space-y-4 rounded-xl border-2 border-slate-200 bg-slate-50 p-5">
+          <div className="space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/60 p-5">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2 className="font-display text-lg font-bold text-[#0A1033]">
                 Orçamento e Anexo
               </h2>
-              <p className="mt-0.5 text-sm text-slate-700">
+              <p className="mt-0.5 text-sm text-slate-600">
                 {quoteRequirementHint(quoteMode)}
               </p>
             </div>
@@ -709,10 +839,10 @@ export function NewRequestPage() {
                 onClick={() => setUrgency("NORMAL")}
                 disabled={submittingMode !== null}
                 aria-pressed={urgency === "NORMAL"}
-                className={`min-h-14 rounded-xl border-2 px-4 py-3 text-left transition-colors ${
+                className={`min-h-14 rounded-xl border px-4 py-3 text-left transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.985] ${
                   urgency === "NORMAL"
-                    ? "border-teal-700 bg-teal-50 text-teal-950"
-                    : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                    ? "border-[#147E89] bg-[#EBF7F8]/60 text-[#0A1033] ring-1 ring-[#147E89]/25"
+                    : "border-slate-200/80 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50/90"
                 }`}
               >
                 <p className="text-base font-bold">Normal (padrão)</p>
@@ -726,10 +856,10 @@ export function NewRequestPage() {
                 onClick={() => setUrgency("URGENTE")}
                 disabled={submittingMode !== null}
                 aria-pressed={urgency === "URGENTE"}
-                className={`min-h-14 rounded-xl border-2 px-4 py-3 text-left transition-colors ${
+                className={`min-h-14 rounded-xl border px-4 py-3 text-left transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.985] ${
                   urgency === "URGENTE"
-                    ? "border-red-600 bg-red-50 text-red-950"
-                    : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                    ? "border-red-500 bg-red-50/60 text-red-950 ring-1 ring-red-500/20"
+                    : "border-slate-200/80 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50/90"
                 }`}
               >
                 <p className="flex items-center gap-1.5 text-base font-bold">
@@ -743,7 +873,7 @@ export function NewRequestPage() {
             </div>
 
             {urgency === "URGENTE" && (
-              <div className="rounded-xl border-2 border-red-200 bg-red-50/70 p-4">
+              <div className="rounded-xl border border-red-200/85 bg-red-50/50 p-4">
                 <Label htmlFor="urgency-reason" required>
                   Explique brevemente por que este pedido é urgente
                 </Label>
@@ -757,7 +887,7 @@ export function NewRequestPage() {
                   required
                 />
                 <p
-                  className={`mt-1 text-sm font-semibold ${
+                  className={`mt-1 text-sm font-semibold tabular-nums ${
                     urgencyReasonLength >= 10
                       ? "text-emerald-800"
                       : "text-red-800"
@@ -770,7 +900,7 @@ export function NewRequestPage() {
           </div>
 
           {/* 9. Botoes de envio */}
-          <div className="flex flex-wrap items-center gap-4 border-t border-slate-200 pt-5">
+          <div className="flex flex-wrap items-center gap-4 border-t border-slate-200/80 pt-5">
             <Button
               type="submit"
               isLoading={submittingMode === "finish"}
@@ -806,6 +936,6 @@ export function NewRequestPage() {
           </div>
         </form>
       </Card>
-    </div>
+    </PageTransition>
   );
 }

@@ -43,7 +43,7 @@ def _build_session_info(db: Session, user: User) -> SessionInfoRead:
         is_active=user.is_active,
     )
     public_settings = PublicSystemSettingsRead(
-        organization_name=str(raw_settings.get("organization_name", "Associação de Assistência Social")),
+        organization_name=str(raw_settings.get("organization_name", "Associação de Assistência Social São João Vianney")),
         require_quote_on_create=RequireQuoteModeEnum(
             raw_settings.get("require_quote_on_create", RequireQuoteModeEnum.NONE.value)
         ),
@@ -51,6 +51,8 @@ def _build_session_info(db: Session, user: User) -> SessionInfoRead:
             raw_settings.get("approval_flow_mode", ApprovalFlowModeEnum.SINGLE.value)
         ),
         enable_departments=bool(raw_settings.get("enable_departments", False)),
+        enable_stock=bool(raw_settings.get("enable_stock", True)),
+        enable_email_notifications=bool(raw_settings.get("enable_email_notifications", True)),
         auto_approve_limit_brl=float(raw_settings.get("auto_approve_limit_brl", 0.0)),
     )
     return SessionInfoRead(user=user_read, settings=public_settings)
@@ -60,7 +62,7 @@ def _build_session_info(db: Session, user: User) -> SessionInfoRead:
 def get_public_info(db: Session = Depends(get_db)) -> dict[str, str]:
     raw_settings = get_all_system_settings(db)
     return {
-        "organization_name": str(raw_settings.get("organization_name", "Associação de Assistência Social")),
+        "organization_name": str(raw_settings.get("organization_name", "Associação de Assistência Social São João Vianney")),
     }
 
 

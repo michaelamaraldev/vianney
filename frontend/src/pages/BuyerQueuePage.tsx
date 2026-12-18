@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -36,9 +37,13 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Input,
   Label,
+  PageTransition,
   Select,
+  Skeleton,
+  StatCard,
 } from "../components/ui/primitives";
 import { RequestDetailModal } from "../components/requests/RequestDetailModal";
 
@@ -83,7 +88,7 @@ function getContextualAction(status: RequestStatus) {
       icon: UserCheck,
       variant: "outline" as const,
       className:
-        "border-emerald-600 px-4 py-2 text-sm text-emerald-800 hover:bg-emerald-50",
+        "border-emerald-300 px-4 py-2 text-sm text-emerald-800 hover:border-emerald-400 hover:bg-emerald-50/80",
     };
   }
   return {
@@ -190,10 +195,10 @@ export function BuyerQueuePage() {
   );
 
   return (
-    <div className="space-y-6">
+    <PageTransition className="space-y-6">
       {/* Cabecalho */}
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">
+        <h1 className="font-display text-2xl font-bold text-[#0A1033]">
           Fila de Compras e Entregas
         </h1>
         <p className="mt-1 text-base text-slate-600">
@@ -204,58 +209,31 @@ export function BuyerQueuePage() {
 
       {/* Cards de resumo */}
       <div className="grid gap-4 md:grid-cols-3">
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
-              <PackageCheck className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-600">
-                Total na fila
-              </p>
-              <p className="text-2xl font-bold text-slate-900">{totalCount}</p>
-            </div>
-          </div>
-        </Card>
-
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-800">
-              <DollarSign className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-600">
-                Soma Estimada (R$)
-              </p>
-              <p className="text-2xl font-bold text-slate-900">
-                {formatCurrencyBRL(listData?.total_estimated_brl ?? 0)}
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800">
-              <Wallet className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-600">
-                Soma Paga (R$)
-              </p>
-              <p className="text-2xl font-bold text-emerald-800">
-                {formatCurrencyBRL(listData?.total_paid_brl ?? 0)}
-              </p>
-            </div>
-          </div>
-        </Card>
+        <StatCard
+          tone="teal"
+          icon={<PackageCheck className="h-5 w-5" aria-hidden="true" />}
+          label="Total na fila"
+          value={totalCount}
+        />
+        <StatCard
+          tone="amber"
+          icon={<DollarSign className="h-5 w-5" aria-hidden="true" />}
+          label="Soma Estimada (R$)"
+          value={formatCurrencyBRL(listData?.total_estimated_brl ?? 0)}
+        />
+        <StatCard
+          tone="green"
+          icon={<Wallet className="h-5 w-5" aria-hidden="true" />}
+          label="Soma Paga (R$)"
+          value={formatCurrencyBRL(listData?.total_paid_brl ?? 0)}
+        />
       </div>
 
       {/* Abas de filtro rapido da fila */}
       <div
         role="group"
         aria-label="Filtrar etapa da fila de compras"
-        className="flex flex-wrap gap-2"
+        className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/75 p-1"
       >
         {BUYER_TABS.map((tab) => {
           const isActive = statusTab === tab.value;
@@ -269,13 +247,21 @@ export function BuyerQueuePage() {
                 setPage(1);
               }}
               className={cn(
-                "inline-flex min-h-11 items-center justify-center rounded-lg border-2 px-4 py-2 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2",
+                "relative inline-flex min-h-9 items-center justify-center rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147E89] focus-visible:ring-offset-1",
                 isActive
-                  ? "border-teal-700 bg-teal-700 text-white shadow-sm"
-                  : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100",
+                  ? "text-[#0A1033]"
+                  : "text-slate-600 hover:text-[#0A1033]",
               )}
             >
-              {tab.label}
+              {isActive && (
+                <motion.span
+                  layoutId="buyer-filter-indicator"
+                  transition={{ type: "spring", stiffness: 460, damping: 35 }}
+                  className="absolute inset-0 rounded-lg border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="relative z-10">{tab.label}</span>
             </button>
           );
         })}
@@ -360,42 +346,46 @@ export function BuyerQueuePage() {
       {/* Tabela da fila de compras */}
       <Card className="overflow-hidden p-0">
         {isLoading ? (
-          <div className="p-8 text-center text-base font-medium text-slate-600">
-            Carregando pedidos da fila de compras...
+          <div className="space-y-3 p-6" aria-label="Carregando fila de compras">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
           </div>
         ) : items.length === 0 ? (
-          <div className="p-10 text-center">
-            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-              <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
-            </div>
-            <p className="text-lg font-bold text-slate-900">
-              {hasActiveFilters
-                ? "Nenhum pedido encontrado nessa etapa ou filtro."
-                : "Fila vazia! Não há compras ou entregas pendentes."}
-            </p>
-            <p className="mt-1 text-base text-slate-600">
-              {hasActiveFilters
-                ? "Tente selecionar 'Toda a Fila' ou limpar os filtros."
-                : "Assim que um pedido for aprovado, ele aparecerá aqui para compra."}
-            </p>
-            {hasActiveFilters && (
-              <div className="mt-5 flex justify-center">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleClearFilters}
-                >
-                  Limpar filtros
-                </Button>
-              </div>
-            )}
+          <div className="p-6">
+            <EmptyState
+              icon={<CheckCircle2 className="h-6 w-6" aria-hidden="true" />}
+              title={
+                hasActiveFilters
+                  ? "Nenhum pedido encontrado nessa etapa ou filtro"
+                  : "Fila vazia! Não há compras ou entregas pendentes"
+              }
+              description={
+                hasActiveFilters
+                  ? "Tente selecionar 'Toda a Fila' ou limpar os filtros para visualizar mais pedidos."
+                  : "Assim que um pedido for aprovado, ele aparecerá aqui pronto para compra."
+              }
+              action={
+                hasActiveFilters ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleClearFilters}
+                  >
+                    Limpar filtros
+                  </Button>
+                ) : undefined
+              }
+            />
           </div>
         ) : (
           <>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b-2 border-slate-200 bg-slate-50 text-sm font-bold text-slate-700">
+                  <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3.5">Nº</th>
                     <th className="px-4 py-3.5">Data</th>
                     <th className="px-4 py-3.5">Solicitante</th>
@@ -406,7 +396,7 @@ export function BuyerQueuePage() {
                     <th className="px-4 py-3.5 text-right">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 text-base">
+                <tbody className="divide-y divide-slate-200/80 text-base">
                   {items.map((req) => {
                     const isUrgent = req.urgency === "URGENTE";
                     const action = getContextualAction(req.status);
@@ -417,18 +407,18 @@ export function BuyerQueuePage() {
                         key={req.id}
                         className={
                           isUrgent
-                            ? "bg-red-50/40 transition-colors hover:bg-red-50/70"
-                            : "transition-colors hover:bg-slate-50/80"
+                            ? "bg-red-50/30 transition-colors duration-150 hover:bg-red-50/55"
+                            : "transition-colors duration-150 hover:bg-slate-50/90"
                         }
                       >
-                        <td className="whitespace-nowrap px-4 py-4 font-bold text-slate-900">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-bold text-[#0A1033] tabular-nums">
                           #{req.id}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 text-slate-700">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-slate-700 tabular-nums">
                           {formatDateBR(req.created_at)}
                         </td>
-                        <td className="px-4 py-4">
-                          <p className="font-semibold text-slate-900">
+                        <td className="px-4 py-3.5">
+                          <p className="font-semibold text-[#0A1033]">
                             {req.requester.full_name}
                           </p>
                           {settings?.enable_departments && req.department && (
@@ -437,18 +427,18 @@ export function BuyerQueuePage() {
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-slate-900">
+                            <span className="font-bold text-[#0A1033]">
                               {req.item_name}
                             </span>
                             {isUrgent && <Badge tone="red">URGENTE</Badge>}
                           </div>
-                          <p className="mt-0.5 text-sm font-medium text-slate-600">
+                          <p className="mt-0.5 text-sm font-medium text-slate-600 tabular-nums">
                             Quantidade: {formatQuantity(req.quantity, req.unit)}
                             {req.supplier_name ? ` • ${req.supplier_name}` : ""}
                             {req.quotes_count > 0 && (
-                              <span className="ml-2 inline-flex items-center gap-1 text-teal-800">
+                              <span className="ml-2 inline-flex items-center gap-1 text-[#147E89]">
                                 <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
                                 {req.quotes_count === 1
                                   ? "1 anexo"
@@ -457,13 +447,13 @@ export function BuyerQueuePage() {
                             )}
                           </p>
                         </td>
-                        <td className="px-4 py-4 text-slate-800">
+                        <td className="px-4 py-3.5 text-slate-800">
                           {req.category.name}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4">
+                        <td className="whitespace-nowrap px-4 py-3.5 tabular-nums">
                           {req.paid_total_brl !== null ? (
                             <div>
-                              <p className="font-bold text-emerald-800">
+                              <p className="font-bold text-emerald-800 tabular-nums">
                                 {formatCurrencyBRL(req.paid_total_brl)}
                               </p>
                               <p className="text-xs text-slate-600">
@@ -472,7 +462,7 @@ export function BuyerQueuePage() {
                             </div>
                           ) : (
                             <div>
-                              <p className="font-semibold text-slate-900">
+                              <p className="font-semibold text-[#0A1033] tabular-nums">
                                 {formatCurrencyBRL(req.estimated_total_brl)}
                               </p>
                               {req.estimated_total_brl !== null && (
@@ -483,12 +473,12 @@ export function BuyerQueuePage() {
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <Badge tone={STATUS_TONES[req.status]}>
                             {STATUS_LABELS[req.status]}
                           </Badge>
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             <Button
                               type="button"
@@ -512,8 +502,8 @@ export function BuyerQueuePage() {
             </div>
 
             {/* Paginacao simples */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 bg-slate-50 px-5 py-4">
-              <p className="text-base font-medium text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200/80 bg-slate-50/70 px-5 py-3.5">
+              <p className="text-base font-medium text-slate-700 tabular-nums">
                 Página <strong>{page}</strong> de <strong>{totalPages}</strong>{" "}
                 •{" "}
                 {totalCount === 1
@@ -555,6 +545,6 @@ export function BuyerQueuePage() {
         }}
         onCopyRequest={handleCopyRequest}
       />
-    </div>
+    </PageTransition>
   );
 }

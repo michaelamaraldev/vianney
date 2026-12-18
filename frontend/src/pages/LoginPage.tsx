@@ -1,11 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { Eye, EyeOff, LogIn, PackageCheck } from "lucide-react";
+import { Eye, EyeOff, LogIn } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useAuth } from "../contexts/AuthContext";
 import { ApiError } from "../lib/api";
 import { AlertBox, Button, Card, Input, Label } from "../components/ui/primitives";
+import { VianneyEmblem3D } from "../components/ui/VianneyEmblem3D";
 
 export function LoginPage() {
-  const { login, organizationName } = useAuth();
+  const { login } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
+
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -36,27 +40,35 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-slate-100 px-4 py-10">
-      <div className="mx-auto w-full max-w-md">
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-700 text-white shadow-sm">
-            <PackageCheck className="h-8 w-8" aria-hidden="true" />
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Pedidos de Compra
-          </h1>
-          <p className="mt-1 text-base font-medium text-slate-600">
-            {organizationName}
-          </p>
-        </div>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAFAFA] px-4 py-10">
+      <div className="mb-7 flex flex-col items-center text-center">
+        <VianneyEmblem3D
+          size={140}
+          title="Passe o mouse ou arraste para girar em 3D"
+        />
+        <p className="mt-2.5 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
+          Associação de Assistência Social
+        </p>
+        <p className="mt-0.5 font-display text-xl font-semibold tracking-tight text-[#0A1033]">
+          São João Vianney
+        </p>
+      </div>
 
-        <Card className="p-7">
-          <h2 className="mb-1 text-xl font-bold text-slate-900">
-            Entrar no sistema
-          </h2>
-          <p className="mb-6 text-base text-slate-600">
-            Digite seu usuário e senha fornecidos pela administração.
-          </p>
+      <motion.div
+        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+        animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full max-w-[400px]"
+      >
+        <Card className="p-7 sm:p-8">
+          <div className="mb-6">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-[#0A1033]">
+              Entrar
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Digite seu usuário e senha para acessar.
+            </p>
+          </div>
 
           {errorMessage && (
             <div className="mb-5">
@@ -66,10 +78,10 @@ export function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
               <Label htmlFor="username" required>
-                Seu usuário
+                Usuário
               </Label>
               <Input
                 id="username"
@@ -86,9 +98,9 @@ export function LoginPage() {
 
             <div>
               <Label htmlFor="password" required>
-                Sua senha
+                Senha
               </Label>
-              <div className="flex gap-2">
+              <div className="relative">
                 <Input
                   id="password"
                   name="password"
@@ -98,48 +110,53 @@ export function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isSubmitting}
+                  className="pr-24"
                 />
-                <Button
+                <button
                   type="button"
-                  variant="outline"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="shrink-0 px-3.5"
+                  disabled={isSubmitting}
                   aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                  className="absolute right-1.5 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-500 transition-[color,background-color] duration-150 hover:bg-slate-100 hover:text-[#0A1033] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#147E89] disabled:opacity-50"
                 >
                   {showPassword ? (
                     <>
-                      <EyeOff className="h-5 w-5" aria-hidden="true" />
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Ocultar</span>
                     </>
                   ) : (
                     <>
-                      <Eye className="h-5 w-5" aria-hidden="true" />
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Mostrar</span>
                     </>
                   )}
-                </Button>
+                </button>
               </div>
             </div>
 
-            <Button
-              type="submit"
-              className="w-full text-lg"
-              isLoading={isSubmitting}
-              loadingText="Entrando..."
-            >
-              <LogIn className="h-5 w-5" aria-hidden="true" />
-              <span>Entrar</span>
-            </Button>
+            <div className="pt-1">
+              <Button
+                type="submit"
+                className="min-h-11 w-full"
+                isLoading={isSubmitting}
+                loadingText="Entrando..."
+              >
+                <LogIn className="h-4 w-4" aria-hidden="true" />
+                <span>Entrar</span>
+              </Button>
+            </div>
           </form>
 
-          <div className="mt-6 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-            <p className="font-semibold text-slate-900">Esqueceu sua senha?</p>
-            <p className="mt-0.5">
-              Peça para a Administração gerar uma nova senha temporária para você em 1 minuto.
-            </p>
-          </div>
+          <p className="mt-5 text-center text-xs leading-relaxed text-slate-500">
+            Esqueceu sua senha? Solicite uma senha temporária à Administração.
+          </p>
         </Card>
-      </div>
+      </motion.div>
+
+      <footer className="mt-8 space-y-1 text-center text-xs text-slate-400">
+        <p>Associação de Assistência Social São João Vianney · Desde 1957 · Campinas - SP</p>
+        <p>© 2026 Michael Amaral — Todos os direitos reservados.</p>
+      </footer>
     </div>
   );
 }

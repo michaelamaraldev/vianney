@@ -69,10 +69,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    setSession(null);
     try {
       await api.logout();
-    } finally {
-      setSession(null);
+    } catch {
+      // Sessão local já limpa imediatamente; ignora erro de rede ao encerrar no servidor
     }
   }, []);
 

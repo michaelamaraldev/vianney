@@ -4,7 +4,18 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import quote as url_quote
 
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Body,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -22,6 +33,12 @@ from app.schemas.requests import (
     PurchaseRequestListResponse,
     RejectRequestPayload,
     RequestQuoteRead,
+)
+from app.services.notifications import (
+    schedule_notify_request_approved,
+    schedule_notify_request_created,
+    schedule_notify_request_delivered,
+    schedule_notify_request_rejected,
 )
 from app.services.request_workflow import (
     add_quote_to_request,
@@ -109,10 +126,13 @@ def list_requests(
 @router.post("", response_model=PurchaseRequestDetailRead, status_code=status.HTTP_201_CREATED)
 def create_request(
     payload: PurchaseRequestCreate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(require_active_ready_user),
     db: Session = Depends(get_db),
 ) -> PurchaseRequest:
-    return create_purchase_request(db, current_user, payload)
+    req = create_purchase_request(db, current_user, payload)
+    schedule_notify_request_created(db, background_tasks, req)
+    return req
 
 
 @router.get("/{request_id}", response_model=PurchaseRequestDetailRead)
@@ -199,21 +219,27 @@ async def download_request_quote_file(
 @router.post("/{request_id}/approve", response_model=PurchaseRequestDetailRead)
 def approve_request(
     request_id: int,
+    background_tasks: BackgroundTasks,
     payload: ApproveRequestPayload = Body(default_factory=ApproveRequestPayload),
     current_user: User = Depends(require_active_ready_user),
     db: Session = Depends(get_db),
 ) -> PurchaseRequest:
-    return approve_purchase_request(db, current_user, request_id, payload)
+    req = approve_purchase_request(db, current_user, request_id, payload)
+    schedule_notify_request_approved(db, background_tasks, req)
+    return req
 
 
 @router.post("/{request_id}/reject", response_model=PurchaseRequestDetailRead)
 def reject_request(
     request_id: int,
     payload: RejectRequestPayload,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(require_active_ready_user),
     db: Session = Depends(get_db),
 ) -> PurchaseRequest:
-    return reject_purchase_request(db, current_user, request_id, payload)
+    req = reject_purchase_request(db, current_user, request_id, payload)
+    schedule_notify_request_rejected(db, background_tasks, req)
+    return req
 
 
 @router.post("/{request_id}/purchase", response_model=PurchaseRequestDetailRead)
@@ -229,11 +255,14 @@ def purchase_request(
 @router.post("/{request_id}/deliver", response_model=PurchaseRequestDetailRead)
 def deliver_request(
     request_id: int,
+    background_tasks: BackgroundTasks,
     payload: DeliverRequestPayload = Body(default_factory=DeliverRequestPayload),
     current_user: User = Depends(require_active_ready_user),
     db: Session = Depends(get_db),
 ) -> PurchaseRequest:
-    return mark_request_delivered(db, current_user, request_id, payload)
+    req = mark_request_delivered(db, current_user, request_id, payload)
+    schedule_notify_request_delivered(db, background_tasks, req)
+    return req
 
 
 @router.post("/{request_id}/confirm-receipt", response_model=PurchaseRequestDetailRead)

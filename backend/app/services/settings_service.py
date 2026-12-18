@@ -12,6 +12,8 @@ DEFAULT_SYSTEM_SETTINGS: dict[str, Any] = {
     "require_quote_on_create": RequireQuoteModeEnum.NONE.value,
     "approval_flow_mode": ApprovalFlowModeEnum.SINGLE.value,
     "enable_departments": False,
+    "enable_stock": True,
+    "enable_email_notifications": True,
     "auto_approve_limit_brl": 0.0,
 }
 
